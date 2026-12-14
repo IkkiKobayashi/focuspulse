@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+:root {
+  --bg-top: #e8f6f3;
+  --bg-mid: #d9efea;
+  --bg-end: #f2faf8;
+  --ink: #152524;
+  --muted: #4e6a67;
+  --accent: #0f766e;
+  --accent-soft: #d2eeea;
+  --done: #15803d;
+  --warm-ochre: #b45309;
+  --mist-blue: #2d6a87;
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-shadow: 0 12px 32px rgba(15, 118, 110, 0.12);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  color: var(--ink);
+  font-family: 'Quicksand', sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.5;
+  background: linear-gradient(155deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-end) 100%);
+  overflow-x: clip;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  letter-spacing: -0.02em;
+}
+
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.glass-sheet {
+  position: relative;
+  isolation: isolate;
+  border-radius: 26px;
+  border: 1px solid var(--glass-border);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0) 55%),
+    rgba(247, 253, 251, 0.94);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .glass-sheet {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.54), rgba(255, 255, 255, 0) 55%),
+      rgba(255, 255, 255, 0.48);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    backdrop-filter: blur(22px) saturate(150%);
+  }
+}
+
+.reduce-effects .glass-sheet {
+  background: rgba(248, 253, 252, 0.96);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.pill-btn {
+  min-height: 46px;
+  border-radius: 999px;
+  padding: 0 22px;
+  font-weight: 700;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: transform 150ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.pill-btn:active {
+  transform: scale(0.97);
+}
+
+.pill-btn-primary {
+  background: var(--accent);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.28);
+}
+
+.pill-btn-primary:hover {
+  background: #0d665f;
+}
+
+.pill-btn-glass {
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  color: var(--ink);
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.08);
+}
+
+.pill-btn-glass:hover {
+  background: rgba(255, 255, 255, 0.88);
+}
+
+@keyframes gentle-bob {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(var(--tilt, -10deg));
+  }
+  50% {
+    transform: translateY(-5px) rotate(var(--tilt, -10deg));
+  }
+}
+
+.mascot-bob {
+  animation: gentle-bob 3s ease-in-out infinite;
+}
+
+.reduce-effects .mascot-bob,
+.reduce-effects * {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-bob,
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.nav-links {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.grid-auto {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+
+.row-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.row-wrap > *,
+.grid-auto > * {
+  min-width: 0;
+}
