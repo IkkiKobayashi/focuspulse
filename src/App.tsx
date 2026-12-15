@@ -14,6 +14,8 @@ import {
   Sun,
   Trash2,
 } from 'lucide-react';
+import { CarryOver } from './components/CarryOver';
+import { useTimer } from './useTimer';
 import { AuthScreen } from './components/AuthScreen';
 import { DeskBackdropArt, DeskBuddy } from './components/Mascot';
 import { FocusTimerView, formatMinutesLabel } from './components/FocusTimerView';
@@ -59,18 +61,17 @@ export function App() {
 
   // Planner inputs (flexible 15m - 480m / 8h window)
   const [energy, setEnergy] = useState<EnergyLevel>('medium');
-  const [availableMinutes, setAvailableMinutes] = useState<number>(90);
+  const [availableMinutes, setAvailableMinutes] = useState<number>(60);
   const [brainDump, setBrainDump] = useState<string>('');
 
   // Quick manual block form
   const [quickTitle, setQuickTitle] = useState('');
   const [quickMins, setQuickMins] = useState(15);
 
-  // Live adjustable timer state
-  const [activeBlockId, setActiveBlockId] = useState<number | null>(null);
-  const [targetMinutes, setTargetMinutes] = useState<number>(25);
-  const [secondsLeft, setSecondsLeft] = useState<number>(25 * 60);
-  const [timerRunning, setTimerRunning] = useState<boolean>(false);
+  const timer = useTimer();
+  const { blockId: activeBlockId, target: targetMinutes, left: secondsLeft, running: timerRunning } = timer;
+  const [showPlan, setShowPlan] = useState(false);
+  const [showPlanner, setShowPlanner] = useState(false);
 
   const loadToday = async () => {
     setLoading(true);
@@ -94,12 +95,9 @@ export function App() {
 
       if (todayData.plan) {
         setEnergy(todayData.plan.energy);
-        setAvailableMinutes(todayData.plan.availableMinutes);
         const firstPending = todayData.plan.blocks.find((b) => !b.done);
         if (firstPending) {
-          setActiveBlockId(firstPending.id);
-          setTargetMinutes(firstPending.durationMinutes);
-          setSecondsLeft(firstPending.durationMinutes * 60);
+          timer.select(firstPending.id, firstPending.durationMinutes);
         }
       }
 
@@ -153,33 +151,15 @@ export function App() {
     return nextPendingBlock;
   }, [plan, activeBlockId, nextPendingBlock]);
 
-  useEffect(() => {
-    if (!timerRunning) return;
-    const id = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setTimerRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [timerRunning]);
-
   const startBlockTimer = (block: TimeboxBlock) => {
-    setActiveBlockId(block.id);
-    setTargetMinutes(block.durationMinutes);
-    setSecondsLeft(block.durationMinutes * 60);
-    setTimerRunning(true);
+    timer.select(block.id, block.durationMinutes, activeBlockId !== block.id);
+    timer.start();
     setTab('timer');
   };
 
   const handleAdjustTimerDuration = async (newMinutes: number) => {
     const clamped = Math.max(1, Math.min(MAX_WINDOW_MINUTES, Math.round(newMinutes)));
-    setTimerRunning(false);
-    setTargetMinutes(clamped);
-    setSecondsLeft(clamped * 60);
+    timer.select(activeBlock?.id ?? null, clamped, true);
 
     if (activeBlock) {
       try {
@@ -238,11 +218,9 @@ export function App() {
       if (data.streak) setStreak(data.streak);
       const first = data.plan.blocks[0];
       if (first) {
-        setActiveBlockId(first.id);
-        setTargetMinutes(first.durationMinutes);
-        setSecondsLeft(first.durationMinutes * 60);
+        timer.select(first.id, first.durationMinutes, true);
       }
-      setTimerRunning(false);
+      setShowPlanner(false);
       const listRes = await fetch('/api/plans');
       if (listRes.ok) {
         const listData = (await listRes.json()) as { plans: FocusPlan[] };
@@ -277,7 +255,9 @@ export function App() {
       );
       setStreak(data.streak);
       if (activeBlockId === block.id && data.block.done) {
-        setTimerRunning(false);
+        const next = plan?.blocks.find((b) => !b.done && b.id !== block.id);
+        if (next) timer.select(next.id, next.durationMinutes, true);
+        else timer.clear();
       }
     } catch {
       setErrorMsg('Could not update block status.');
@@ -317,13 +297,25 @@ export function App() {
     }
   };
 
+  const handleCarryOver = async (keepIds: number[]) => {
+    if (!plan) return;
+    const res = await fetch(`/api/plans/${plan.id}/carry-over`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keepIds }),
+    });
+    if (!res.ok) return setErrorMsg('Could not carry over your tasks.');
+    timer.clear();
+    await loadToday();
+  };
+
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
     setUser(null);
     setPlan(null);
     setRecentPlans([]);
     setStreak(null);
-    setTimerRunning(false);
+    timer.clear();
   };
 
   if (!authChecked) {
@@ -477,11 +469,9 @@ export function App() {
               secondsLeft={secondsLeft}
               targetMinutes={targetMinutes}
               running={timerRunning}
-              onToggleRun={() => setTimerRunning((r) => !r)}
-              onReset={() => {
-                setTimerRunning(false);
-                setSecondsLeft(targetMinutes * 60);
-              }}
+              finished={timer.done}
+              onToggleRun={timerRunning ? timer.pause : timer.start}
+              onReset={timer.reset}
               onAdjustDuration={handleAdjustTimerDuration}
               onFinishBlock={() => {
                 if (activeBlock) void handleToggleDone(activeBlock);
@@ -534,78 +524,35 @@ export function App() {
           ) : (
             /* TODAY VIEW */
             <>
-              {/* Hero Next-Up Ritual Card */}
-              <section className="glass-sheet p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.07em] text-[var(--muted)]">
-                      {nextPendingBlock ? 'Next timebox block' : 'Today’s flow'}
-                    </p>
-                    <h2 className="font-display mt-0.5 text-xl font-extrabold">
-                      {nextPendingBlock
-                        ? `${nextPendingBlock.title} · ${formatMinutesLabel(nextPendingBlock.durationMinutes)}`
-                        : 'All caught up. Nice work!'}
-                    </h2>
-                    {nextPendingBlock && (
-                      <p className="mt-0.5 text-sm text-[var(--muted)]">
-                        {nextPendingBlock.startLabel}–{nextPendingBlock.endLabel} · {nextPendingBlock.tip}
-                      </p>
-                    )}
-                  </div>
-
-                  {streak && (
-                    <div className="text-left sm:text-right">
-                      <span className="font-display tabular-nums text-2xl font-extrabold text-[var(--accent)]">
-                        {streak.todayMinutes}m
-                      </span>
-                      <p className="text-xs text-[var(--muted)]">focused today</p>
-                    </div>
+              {plan && nextPendingBlock && new Date(plan.createdAt).toDateString() !== now.toDateString() ? (
+                <CarryOver key={plan.id} blocks={plan.blocks.filter((x) => !x.done)} onConfirm={handleCarryOver} />
+              ) : (
+                <section className="glass-sheet p-8 text-center space-y-3">
+                  <h2 className="font-display text-2xl font-extrabold">{activeBlock ? activeBlock.title : 'All caught up. Nice work!'}</h2>
+                  {activeBlock && (
+                    <>
+                      <p className="text-sm text-[var(--muted)]">{formatMinutesLabel(activeBlock.durationMinutes)} · {activeBlock.tip}</p>
+                      <button type="button" onClick={() => startBlockTimer(activeBlock)} className="pill-btn pill-btn-primary w-full">Start</button>
+                      <button type="button" onClick={() => handleToggleDone(activeBlock)} className="pill-btn pill-btn-glass w-full">Done</button>
+                    </>
                   )}
-                </div>
+                  <div className="flex justify-center gap-4 text-sm underline">
+                    {plan && <button type="button" onClick={() => setShowPlan((v) => !v)}>{showPlan ? 'Hide plan' : `See plan (${doneCount}/${totalCount})`}</button>}
+                    <button type="button" onClick={() => setShowPlanner((v) => !v)}>New plan</button>
+                  </div>
+                </section>
+              )}
 
-                {nextPendingBlock ? (
-                  <button
-                    type="button"
-                    onClick={() => startBlockTimer(nextPendingBlock)}
-                    className="pill-btn pill-btn-primary mt-4 w-full"
-                  >
-                    <Clock className="h-4 w-4" />
-                    Start this {formatMinutesLabel(nextPendingBlock.durationMinutes)} block
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setBrainDump(SAMPLE_DUMPS[energy])}
-                    className="pill-btn pill-btn-glass mt-4 w-full"
-                  >
-                    Plan another short sprint
-                  </button>
-                )}
-              </section>
-
+              {(showPlanner || !plan) && (<>
               {/* Energy & Brain-Dump Composer */}
               <section className="glass-sheet p-5">
                 <form onSubmit={handleGenerate} className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="font-display text-lg font-bold">Match a plan to your energy</h2>
-                      <p className="text-sm text-[var(--muted)]">
-                        Drop in messy tasks—pick any window from 15 minutes up to 8 hours.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setBrainDump(SAMPLE_DUMPS[energy])}
-                      className="pill-btn pill-btn-glass text-sm min-h-[44px]"
-                    >
-                      Load sample
-                    </button>
-                  </div>
+                  <h2 className="font-display text-lg font-bold">What’s on your mind?</h2>
 
-                  <div className="grid gap-4 lg:grid-cols-2">
+                  <div>
                     <div>
                       <span className="block text-xs font-bold uppercase tracking-[0.07em] text-[var(--muted)] mb-2">
-                        Current energy
+                        How’s your energy?
                       </span>
                       <div className="grid grid-cols-3 gap-2">
                         {(
@@ -644,6 +591,34 @@ export function App() {
                       </div>
                     </div>
 
+                  </div>
+
+                  <div>
+                    <label htmlFor="brain-dump" className="sr-only">
+                      Tasks to break down
+                    </label>
+                    <textarea
+                      id="brain-dump"
+                      rows={3}
+                      value={brainDump}
+                      onChange={(e) => setBrainDump(e.target.value)}
+                      placeholder="Add tasks separated by commas or new lines, e.g. Review IT 204 notes, clean desktop, reply to group chat"
+                      className="w-full rounded-2xl border border-white/85 bg-white/75 p-3.5 text-[15px] placeholder:text-[var(--muted)]/80 focus:border-[#0F766E] focus:outline-none"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={generating}
+                    className="pill-btn pill-btn-primary w-full sm:w-auto"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    {generating ? 'Building your blocks...' : 'Break down & timebox'}
+                  </button>
+                </form>
+                <details className="mt-3">
+                  <summary className="cursor-pointer py-2 text-sm font-bold text-[var(--muted)]">More options</summary>
+                  <div className="space-y-4">
                     {/* Flexible Available Window (15m to 8 hours / 480m) */}
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between">
@@ -718,35 +693,43 @@ export function App() {
                         </div>
                       </div>
                     </div>
+                    <button type="button" onClick={() => setBrainDump(SAMPLE_DUMPS[energy])} className="pill-btn pill-btn-glass text-sm">Load sample</button>
+                  {/* Quick manual micro-step add */}
+                  {plan && (
+                    <form onSubmit={handleQuickAdd} className="flex flex-wrap gap-2 pt-2">
+                      <input
+                        type="text"
+                        value={quickTitle}
+                        onChange={(e) => setQuickTitle(e.target.value)}
+                        placeholder="Add a quick micro-step, e.g. Push README edits"
+                        className="min-w-0 flex-1 rounded-full border border-white/85 bg-white/80 px-4 py-2.5 text-sm focus:border-[#0F766E] focus:outline-none"
+                      />
+                      <select
+                        value={quickMins}
+                        onChange={(e) => setQuickMins(Number(e.target.value))}
+                        aria-label="Duration in minutes"
+                        className="rounded-full border border-white/85 bg-white/80 px-3 py-2.5 text-sm font-bold tabular-nums"
+                      >
+                        <option value={10}>10m</option>
+                        <option value={15}>15m</option>
+                        <option value={25}>25m</option>
+                        <option value={45}>45m</option>
+                        <option value={60}>1h</option>
+                        <option value={120}>2h</option>
+                      </select>
+                      <button type="submit" className="pill-btn pill-btn-glass min-h-[44px]">
+                        <Plus className="h-4 w-4" />
+                        Add step
+                      </button>
+                    </form>
+                  )}
                   </div>
-
-                  <div>
-                    <label htmlFor="brain-dump" className="sr-only">
-                      Tasks to break down
-                    </label>
-                    <textarea
-                      id="brain-dump"
-                      rows={3}
-                      value={brainDump}
-                      onChange={(e) => setBrainDump(e.target.value)}
-                      placeholder="Add tasks separated by commas or new lines, e.g. Review IT 204 notes, clean desktop, reply to group chat"
-                      className="w-full rounded-2xl border border-white/85 bg-white/75 p-3.5 text-[15px] placeholder:text-[var(--muted)]/80 focus:border-[#0F766E] focus:outline-none"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={generating}
-                    className="pill-btn pill-btn-primary w-full sm:w-auto"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    {generating ? 'Building your blocks...' : 'Break down & timebox'}
-                  </button>
-                </form>
+                </details>
               </section>
+              </>)}
 
               {/* Two-column Schedule + Streak */}
-              <div className="grid gap-5 md:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)] items-start">
+              {showPlan && <div className="grid gap-5 md:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)] items-start">
                 {/* Left: Timeboxed Flow */}
                 <section className="glass-sheet p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -868,35 +851,6 @@ export function App() {
                     ))}
                   </ul>
 
-                  {/* Quick manual micro-step add */}
-                  {plan && (
-                    <form onSubmit={handleQuickAdd} className="flex flex-wrap gap-2 pt-2">
-                      <input
-                        type="text"
-                        value={quickTitle}
-                        onChange={(e) => setQuickTitle(e.target.value)}
-                        placeholder="Add a quick micro-step, e.g. Push README edits"
-                        className="min-w-0 flex-1 rounded-full border border-white/85 bg-white/80 px-4 py-2.5 text-sm focus:border-[#0F766E] focus:outline-none"
-                      />
-                      <select
-                        value={quickMins}
-                        onChange={(e) => setQuickMins(Number(e.target.value))}
-                        aria-label="Duration in minutes"
-                        className="rounded-full border border-white/85 bg-white/80 px-3 py-2.5 text-sm font-bold tabular-nums"
-                      >
-                        <option value={10}>10m</option>
-                        <option value={15}>15m</option>
-                        <option value={25}>25m</option>
-                        <option value={45}>45m</option>
-                        <option value={60}>1h</option>
-                        <option value={120}>2h</option>
-                      </select>
-                      <button type="submit" className="pill-btn pill-btn-glass min-h-[44px]">
-                        <Plus className="h-4 w-4" />
-                        Add step
-                      </button>
-                    </form>
-                  )}
                 </section>
 
                 {/* Right: Streak & Floating Timer Summary */}
@@ -977,7 +931,7 @@ export function App() {
                     </ul>
                   </section>
                 </aside>
-              </div>
+              </div>}
             </>
           )}
         </main>

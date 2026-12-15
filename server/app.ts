@@ -27,6 +27,7 @@ import {
   listRecentPlans,
   savePlan,
   updateBlock,
+  carryOverPlan,
 } from './db.js';
 import { generateEnergyPlan } from './planner.js';
 import type { AuthUser, BlockKind, EnergyLevel } from './types.js';
@@ -215,6 +216,15 @@ export function createApp(dbPath?: string): { app: Express; db: DatabaseSync } {
     });
 
     res.status(201).json({ plan, streak: getStreakSummary(db, userId) });
+  });
+
+  app.post('/api/plans/:id/carry-over', requireAuth, (req: AuthedRequest, res) => {
+    const keepIds: unknown = req.body?.keepIds;
+    if (!Array.isArray(keepIds) || !carryOverPlan(db, req.user!.id, Number(req.params.id), keepIds.map(Number))) {
+      res.status(400).json({ error: 'Could not carry over tasks.' });
+      return;
+    }
+    res.json({ ok: true });
   });
 
   app.patch('/api/blocks/:id', requireAuth, (req: AuthedRequest, res) => {

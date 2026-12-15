@@ -322,6 +322,31 @@ export function savePlan(
   return getPlanById(db, planId, userId)!;
 }
 
+export function carryOverPlan(db: DatabaseSync, userId: number, planId: number, keepIds: number[]): boolean {
+  const old = getPlanById(db, planId, userId);
+  if (!old) return false;
+  const pending = old.blocks.filter((b) => !b.done);
+  let start = formatClock(new Date());
+  const kept = pending.filter((b) => keepIds.includes(b.id)).map((b) => {
+    const moved = { ...b, startLabel: start, endLabel: addMinutesToLabel(start, b.durationMinutes) };
+    start = moved.endLabel;
+    return moved;
+  });
+  db.exec('BEGIN');
+  try {
+    if (kept.length) {
+      savePlan(db, userId, { ...old, availableMinutes: kept.reduce((n, b) => n + b.durationMinutes, 0), blocks: kept });
+    }
+    const remove = db.prepare('DELETE FROM blocks WHERE id = ?');
+    pending.forEach((b) => remove.run(b.id));
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return true;
+}
+
 export function updateBlock(
   db: DatabaseSync,
   userId: number,
