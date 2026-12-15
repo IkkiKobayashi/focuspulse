@@ -1,6 +1,11 @@
 export type EnergyLevel = 'low' | 'medium' | 'high';
 export type BlockKind = 'warmup' | 'focus' | 'break';
 
+export interface AuthUser {
+  id: number;
+  username: string;
+}
+
 export interface TimeboxBlock {
   id: number;
   planId: number;
@@ -18,6 +23,7 @@ export interface TimeboxBlock {
 
 export interface FocusPlan {
   id: number;
+  userId: number;
   title: string;
   brainDump: string;
   energy: EnergyLevel;

@@ -57,14 +57,16 @@ h3,
   font-variant-numeric: tabular-nums;
 }
 
-.glass-sheet {
-  position: relative;
-  isolation: isolate;
-  border-radius: 26px;
-  border: 1px solid var(--glass-border);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0) 55%),
-    rgba(247, 253, 251, 0.94);
-  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+@layer components {
+  .glass-sheet {
+    position: relative;
+    isolation: isolate;
+    border-radius: 26px;
+    border: 1px solid var(--glass-border);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0) 55%),
+      rgba(247, 253, 251, 0.94);
+    box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  }
 }
 
 @supports (backdrop-filter: blur(1px)) {

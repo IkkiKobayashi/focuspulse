@@ -152,11 +152,11 @@ export function buildLocalEnergyPlan(input: {
     }
   }
 
-  // Fit inside availableMinutes and insert a 5m breather after ~45m of focus work
+  // Fit inside availableMinutes (up to 8 hours / 480m) and insert a 5m breather after ~45m of focus work
   const fitted: Array<{ title: string; parentTask: string; tip: string; kind: BlockKind; durationMinutes: number }> = [];
   let used = 0;
   let focusSinceBreak = 0;
-  const maxMins = Math.max(20, Math.min(240, input.availableMinutes));
+  const maxMins = Math.max(15, Math.min(480, input.availableMinutes));
 
   for (const step of candidateSteps) {
     if (used + step.durationMinutes > maxMins) {
@@ -244,9 +244,9 @@ function normalizeAiResponse(
   let cursor = startLabel;
   const blocks: PlannedBlockDraft[] = raw.blocks
     .filter((b) => typeof b.title === 'string' && b.title.trim().length > 0)
-    .slice(0, 10)
+    .slice(0, 20)
     .map((b) => {
-      const duration = Math.max(5, Math.min(45, Math.round(Number(b.durationMinutes) || 20)));
+      const duration = Math.max(5, Math.min(480, Math.round(Number(b.durationMinutes) || 20)));
       const kind: BlockKind = b.kind === 'warmup' || b.kind === 'break' ? b.kind : 'focus';
       const s = cursor;
       const e = addMinutesToLabel(s, duration);

@@ -8,16 +8,20 @@ import {
   Clock,
   Flame,
   History,
+  LogOut,
   Plus,
   Sparkles,
   Sun,
   Trash2,
 } from 'lucide-react';
+import { AuthScreen } from './components/AuthScreen';
 import { DeskBackdropArt, DeskBuddy } from './components/Mascot';
-import { FocusTimerView } from './components/FocusTimerView';
-import type { EnergyLevel, FocusPlan, StreakSummary, TimeboxBlock } from './types';
+import { FocusTimerView, formatMinutesLabel } from './components/FocusTimerView';
+import type { AuthUser, EnergyLevel, FocusPlan, StreakSummary, TimeboxBlock } from './types';
 
 type Tab = 'today' | 'timer' | 'history';
+
+const MAX_WINDOW_MINUTES = 480; // 8 hours
 
 const SAMPLE_DUMPS: Record<EnergyLevel, string> = {
   low: 'Reply to group chat about project slides, tidy desktop folder, skim IT 204 summary notes, stretch and drink water',
@@ -41,16 +45,19 @@ function getGreeting(d: Date): string {
 }
 
 export function App() {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
   const [tab, setTab] = useState<Tab>('today');
   const [plan, setPlan] = useState<FocusPlan | null>(null);
   const [recentPlans, setRecentPlans] = useState<FocusPlan[]>([]);
   const [streak, setStreak] = useState<StreakSummary | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [reduceEffects, setReduceEffects] = useState(false);
 
-  // Planner inputs
+  // Planner inputs (flexible 15m - 480m / 8h window)
   const [energy, setEnergy] = useState<EnergyLevel>('medium');
   const [availableMinutes, setAvailableMinutes] = useState<number>(90);
   const [brainDump, setBrainDump] = useState<string>('');
@@ -59,17 +66,24 @@ export function App() {
   const [quickTitle, setQuickTitle] = useState('');
   const [quickMins, setQuickMins] = useState(15);
 
-  // Live timer state
+  // Live adjustable timer state
   const [activeBlockId, setActiveBlockId] = useState<number | null>(null);
+  const [targetMinutes, setTargetMinutes] = useState<number>(25);
   const [secondsLeft, setSecondsLeft] = useState<number>(25 * 60);
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
 
   const loadToday = async () => {
+    setLoading(true);
+    setErrorMsg(null);
     try {
       const [todayRes, listRes] = await Promise.all([
         fetch('/api/plans/today'),
         fetch('/api/plans'),
       ]);
+      if (todayRes.status === 401) {
+        setUser(null);
+        return;
+      }
       if (!todayRes.ok) throw new Error('Could not load today’s schedule.');
       const todayData = (await todayRes.json()) as {
         plan: FocusPlan | null;
@@ -78,9 +92,15 @@ export function App() {
       setPlan(todayData.plan);
       setStreak(todayData.streak);
 
-      if (todayData.plan && !brainDump) {
+      if (todayData.plan) {
         setEnergy(todayData.plan.energy);
         setAvailableMinutes(todayData.plan.availableMinutes);
+        const firstPending = todayData.plan.blocks.find((b) => !b.done);
+        if (firstPending) {
+          setActiveBlockId(firstPending.id);
+          setTargetMinutes(firstPending.durationMinutes);
+          setSecondsLeft(firstPending.durationMinutes * 60);
+        }
       }
 
       if (listRes.ok) {
@@ -95,8 +115,29 @@ export function App() {
   };
 
   useEffect(() => {
-    void loadToday();
+    const checkAuth = async () => {
+      try {
+        const res = await fetch('/api/auth/me');
+        if (res.ok) {
+          const data = (await res.json()) as { user: AuthUser };
+          setUser(data.user);
+        } else {
+          setUser(null);
+        }
+      } catch {
+        setUser(null);
+      } finally {
+        setAuthChecked(true);
+      }
+    };
+    void checkAuth();
   }, []);
+
+  useEffect(() => {
+    if (user) {
+      void loadToday();
+    }
+  }, [user]);
 
   const nextPendingBlock: TimeboxBlock | null = useMemo(() => {
     if (!plan) return null;
@@ -128,9 +169,41 @@ export function App() {
 
   const startBlockTimer = (block: TimeboxBlock) => {
     setActiveBlockId(block.id);
+    setTargetMinutes(block.durationMinutes);
     setSecondsLeft(block.durationMinutes * 60);
     setTimerRunning(true);
     setTab('timer');
+  };
+
+  const handleAdjustTimerDuration = async (newMinutes: number) => {
+    const clamped = Math.max(1, Math.min(MAX_WINDOW_MINUTES, Math.round(newMinutes)));
+    setTimerRunning(false);
+    setTargetMinutes(clamped);
+    setSecondsLeft(clamped * 60);
+
+    if (activeBlock) {
+      try {
+        const res = await fetch(`/api/blocks/${activeBlock.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ durationMinutes: clamped }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { block: TimeboxBlock; streak: StreakSummary };
+          setPlan((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  blocks: prev.blocks.map((b) => (b.id === activeBlock.id ? data.block : b)),
+                }
+              : prev
+          );
+          setStreak(data.streak);
+        }
+      } catch {
+        // Keep local adjustable timer responsive even if network is slow
+      }
+    }
   };
 
   const handleGenerate = async (e: React.FormEvent) => {
@@ -163,7 +236,12 @@ export function App() {
       }
       setPlan(data.plan);
       if (data.streak) setStreak(data.streak);
-      setActiveBlockId(data.plan.blocks[0]?.id ?? null);
+      const first = data.plan.blocks[0];
+      if (first) {
+        setActiveBlockId(first.id);
+        setTargetMinutes(first.durationMinutes);
+        setSecondsLeft(first.durationMinutes * 60);
+      }
       setTimerRunning(false);
       const listRes = await fetch('/api/plans');
       if (listRes.ok) {
@@ -239,16 +317,40 @@ export function App() {
     }
   };
 
+  const handleLogout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    setUser(null);
+    setPlan(null);
+    setRecentPlans([]);
+    setStreak(null);
+    setTimerRunning(false);
+  };
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-[var(--muted)]">
+        Checking session...
+      </div>
+    );
+  }
+
+  if (!user) {
+    const initialMode = window.location.pathname === '/register' ? 'register' : 'login';
+    return <AuthScreen initialMode={initialMode} onAuthenticated={(u) => setUser(u)} />;
+  }
+
   const doneCount = plan ? plan.blocks.filter((b) => b.done).length : 0;
   const totalCount = plan ? plan.blocks.length : 0;
   const pctDone = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
   const now = new Date();
+  const windowHours = Math.floor(availableMinutes / 60);
+  const windowMins = availableMinutes % 60;
 
   return (
     <div className={`min-h-screen relative pb-24 md:pb-10 ${reduceEffects ? 'reduce-effects' : ''}`}>
       <DeskBackdropArt />
 
-      <div className="relative z-10 mx-auto max-w-[1160px] px-4 py-5 sm:px-6 md:grid md:grid-cols-[200px_minmax(0,1fr)] md:gap-6">
+      <div className="relative z-10 mx-auto max-w-[1160px] px-4 py-5 sm:px-6 md:grid md:grid-cols-[210px_minmax(0,1fr)] md:gap-6">
         {/* Desktop Glass Navigation Rail */}
         <aside className="hidden md:flex md:flex-col md:justify-between glass-sheet p-4 h-[calc(100vh-40px)] sticky top-5">
           <div>
@@ -273,12 +375,7 @@ export function App() {
 
               <button
                 type="button"
-                onClick={() => {
-                  if (activeBlock && !timerRunning && secondsLeft === 25 * 60) {
-                    setSecondsLeft(activeBlock.durationMinutes * 60);
-                  }
-                  setTab('timer');
-                }}
+                onClick={() => setTab('timer')}
                 className={`flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 text-left font-bold cursor-pointer transition-colors ${
                   tab === 'timer'
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
@@ -304,8 +401,8 @@ export function App() {
             </nav>
           </div>
 
-          <div className="border-t border-white/60 pt-3">
-            <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 px-2 text-xs font-bold text-[var(--muted)]">
+          <div className="border-t border-white/60 pt-3 space-y-2">
+            <label className="flex min-h-[40px] cursor-pointer items-center justify-between gap-2 px-2 text-xs font-bold text-[var(--muted)]">
               <span>Reduce effects</span>
               <input
                 type="checkbox"
@@ -314,6 +411,15 @@ export function App() {
                 className="h-4 w-4 accent-[#0F766E]"
               />
             </label>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-bold text-[var(--muted)] hover:bg-white/65 hover:text-[var(--ink)] cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Log out ({user.username})</span>
+            </button>
           </div>
         </aside>
 
@@ -323,23 +429,33 @@ export function App() {
           <header className="flex flex-wrap items-end justify-between gap-3 px-1">
             <div>
               <h1 className="font-display text-[26px] font-extrabold leading-tight">
-                {getGreeting(now)}, Carlo
+                {getGreeting(now)}, {user.username}
               </h1>
               <p className="text-sm text-[var(--muted)]">{formatDisplayDate(now)}</p>
             </div>
 
-            {plan && (
-              <div className="flex items-center gap-2 rounded-full bg-white/65 px-3.5 py-1.5 text-xs font-bold text-[var(--muted)] border border-white/80">
-                <span>
-                  Planner:{' '}
-                  {plan.provider === 'local'
-                    ? 'Local smart mode'
-                    : plan.provider === 'gemini'
-                    ? 'Gemini AI'
-                    : 'OpenAI'}
-                </span>
-              </div>
-            )}
+            <div className="flex items-center gap-2">
+              {plan && (
+                <div className="flex items-center gap-2 rounded-full bg-white/65 px-3.5 py-1.5 text-xs font-bold text-[var(--muted)] border border-white/80">
+                  <span>
+                    Planner:{' '}
+                    {plan.provider === 'local'
+                      ? 'Local smart mode'
+                      : plan.provider === 'gemini'
+                      ? 'Gemini AI'
+                      : 'OpenAI'}
+                  </span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="md:hidden pill-btn pill-btn-glass min-h-[38px] px-3 text-xs"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Log out
+              </button>
+            </div>
           </header>
 
           {errorMsg && (
@@ -359,13 +475,14 @@ export function App() {
             <FocusTimerView
               block={activeBlock}
               secondsLeft={secondsLeft}
+              targetMinutes={targetMinutes}
               running={timerRunning}
               onToggleRun={() => setTimerRunning((r) => !r)}
               onReset={() => {
-                if (!activeBlock) return;
                 setTimerRunning(false);
-                setSecondsLeft(activeBlock.durationMinutes * 60);
+                setSecondsLeft(targetMinutes * 60);
               }}
+              onAdjustDuration={handleAdjustTimerDuration}
               onFinishBlock={() => {
                 if (activeBlock) void handleToggleDone(activeBlock);
               }}
@@ -388,7 +505,7 @@ export function App() {
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] font-bold uppercase tracking-[0.07em] text-[var(--accent)]">
-                            {item.energy} energy · {item.availableMinutes}m
+                            {item.energy} energy · {formatMinutesLabel(item.availableMinutes)}
                           </span>
                           <span className="text-xs text-[var(--muted)] tabular-nums">
                             {completed}/{item.blocks.length} done
@@ -426,7 +543,7 @@ export function App() {
                     </p>
                     <h2 className="font-display mt-0.5 text-xl font-extrabold">
                       {nextPendingBlock
-                        ? `${nextPendingBlock.title} · ${nextPendingBlock.durationMinutes}m`
+                        ? `${nextPendingBlock.title} · ${formatMinutesLabel(nextPendingBlock.durationMinutes)}`
                         : 'All caught up. Nice work!'}
                     </h2>
                     {nextPendingBlock && (
@@ -453,7 +570,7 @@ export function App() {
                     className="pill-btn pill-btn-primary mt-4 w-full"
                   >
                     <Clock className="h-4 w-4" />
-                    Start this {nextPendingBlock.durationMinutes}-minute block
+                    Start this {formatMinutesLabel(nextPendingBlock.durationMinutes)} block
                   </button>
                 ) : (
                   <button
@@ -473,7 +590,7 @@ export function App() {
                     <div>
                       <h2 className="font-display text-lg font-bold">Match a plan to your energy</h2>
                       <p className="text-sm text-[var(--muted)]">
-                        Drop in messy tasks—FocusPulse splits them into 10–25 minute steps around how tired or sharp you feel.
+                        Drop in messy tasks—pick any window from 15 minutes up to 8 hours.
                       </p>
                     </div>
                     <button
@@ -485,7 +602,7 @@ export function App() {
                     </button>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-4 lg:grid-cols-2">
                     <div>
                       <span className="block text-xs font-bold uppercase tracking-[0.07em] text-[var(--muted)] mb-2">
                         Current energy
@@ -504,7 +621,7 @@ export function App() {
                               key={id}
                               type="button"
                               onClick={() => setEnergy(id)}
-                              className={`flex min-h-[48px] flex-col items-center justify-center rounded-2xl border px-2 py-2 text-center cursor-pointer transition-colors ${
+                              className={`flex min-h-[52px] flex-col items-center justify-center rounded-2xl border px-2 py-2 text-center cursor-pointer transition-colors ${
                                 selected
                                   ? 'border-[#0F766E] bg-[#0F766E] text-white shadow-sm'
                                   : 'border-white/80 bg-white/60 text-[var(--ink)] hover:bg-white/85'
@@ -527,28 +644,78 @@ export function App() {
                       </div>
                     </div>
 
-                    <div>
-                      <span className="block text-xs font-bold uppercase tracking-[0.07em] text-[var(--muted)] mb-2">
-                        Available window
-                      </span>
-                      <div className="grid grid-cols-4 gap-2">
-                        {[30, 60, 90, 120].map((mins) => {
+                    {/* Flexible Available Window (15m to 8 hours / 480m) */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold uppercase tracking-[0.07em] text-[var(--muted)]">
+                          Available window (up to 8h)
+                        </span>
+                        <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--accent)] tabular-nums">
+                          {formatMinutesLabel(availableMinutes)}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {[30, 60, 120, 240, 480].map((mins) => {
                           const selected = availableMinutes === mins;
                           return (
                             <button
                               key={mins}
                               type="button"
                               onClick={() => setAvailableMinutes(mins)}
-                              className={`min-h-[48px] rounded-2xl border font-bold tabular-nums cursor-pointer transition-colors ${
+                              className={`min-h-[44px] rounded-2xl border text-xs sm:text-sm font-bold tabular-nums cursor-pointer transition-colors ${
                                 selected
                                   ? 'border-[#0F766E] bg-[#0F766E] text-white'
                                   : 'border-white/80 bg-white/60 text-[var(--ink)] hover:bg-white/85'
                               }`}
                             >
-                              {mins}m
+                              {formatMinutesLabel(mins)}
                             </button>
                           );
                         })}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                        <input
+                          type="range"
+                          min={15}
+                          max={MAX_WINDOW_MINUTES}
+                          step={15}
+                          value={availableMinutes}
+                          onChange={(e) => setAvailableMinutes(Number(e.target.value))}
+                          aria-label="Available time window in minutes"
+                          className="min-w-[140px] flex-1 accent-[#0F766E] cursor-pointer"
+                        />
+                        <div className="flex items-center gap-1.5 text-xs font-bold">
+                          <input
+                            type="number"
+                            min={0}
+                            max={8}
+                            aria-label="Available hours"
+                            value={windowHours}
+                            onChange={(e) => {
+                              const h = Math.max(0, Math.min(8, Number(e.target.value) || 0));
+                              const m = h === 8 ? 0 : windowMins;
+                              setAvailableMinutes(Math.max(15, Math.min(MAX_WINDOW_MINUTES, h * 60 + m)));
+                            }}
+                            className="w-12 rounded-xl border border-white/85 bg-white/80 px-2 py-1.5 text-center tabular-nums"
+                          />
+                          <span>h</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={windowHours === 8 ? 0 : 59}
+                            step={5}
+                            aria-label="Available minutes"
+                            value={windowMins}
+                            onChange={(e) => {
+                              const m = Math.max(0, Math.min(windowHours === 8 ? 0 : 59, Number(e.target.value) || 0));
+                              setAvailableMinutes(Math.max(15, Math.min(MAX_WINDOW_MINUTES, windowHours * 60 + m)));
+                            }}
+                            className="w-12 rounded-xl border border-white/85 bg-white/80 px-2 py-1.5 text-center tabular-nums"
+                          />
+                          <span>m</span>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -593,7 +760,7 @@ export function App() {
                     </div>
                     {plan && (
                       <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-bold text-[var(--accent)]">
-                        {plan.energy} energy
+                        {plan.energy} energy · {formatMinutesLabel(plan.availableMinutes)}
                       </span>
                     )}
                   </div>
@@ -640,7 +807,7 @@ export function App() {
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                               <span className="tabular-nums text-xs font-bold text-[var(--muted)]">
-                                {block.startLabel}–{block.endLabel} · {block.durationMinutes}m
+                                {block.startLabel}–{block.endLabel} · {formatMinutesLabel(block.durationMinutes)}
                               </span>
                               <span
                                 className="rounded-full px-2 py-0.5 text-[11px] font-bold"
@@ -720,6 +887,9 @@ export function App() {
                         <option value={10}>10m</option>
                         <option value={15}>15m</option>
                         <option value={25}>25m</option>
+                        <option value={45}>45m</option>
+                        <option value={60}>1h</option>
+                        <option value={120}>2h</option>
                       </select>
                       <button type="submit" className="pill-btn pill-btn-glass min-h-[44px]">
                         <Plus className="h-4 w-4" />
@@ -776,22 +946,20 @@ export function App() {
                         <DeskBuddy mood={timerRunning ? 'focused' : 'calm'} size={52} />
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-[var(--muted)]">
-                            {timerRunning ? 'Focusing now' : 'Ready when you are'}
+                            {timerRunning ? 'Focusing now' : 'Adjustable timer'}
                           </p>
                           <p className="font-display text-2xl font-extrabold tabular-nums">
-                            {activeBlock ? `${activeBlock.durationMinutes}:00` : '00:00'}
+                            {formatMinutesLabel(targetMinutes)}
                           </p>
                         </div>
                       </div>
-                      {activeBlock && (
-                        <button
-                          type="button"
-                          onClick={() => startBlockTimer(activeBlock)}
-                          className="pill-btn pill-btn-primary min-h-[44px] px-4"
-                        >
-                          Open
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setTab('timer')}
+                        className="pill-btn pill-btn-primary min-h-[44px] px-4"
+                      >
+                        Open
+                      </button>
                     </div>
                   </section>
 
@@ -805,7 +973,7 @@ export function App() {
                     <ul className="mt-2.5 space-y-1.5 text-sm text-[var(--muted)]">
                       <li>· Low energy starts with 10–15m warm-up wins.</li>
                       <li>· Medium energy pairs steady 20–25m sprints with breaks.</li>
-                      <li>· High energy front-loads your hardest build work first.</li>
+                      <li>· High energy front-loads your heaviest build work first.</li>
                     </ul>
                   </section>
                 </aside>
