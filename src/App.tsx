@@ -73,7 +73,6 @@ export function App() {
   const [showPlan, setShowPlan] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
   const [later, setLater] = useState<Array<{ id: number; title: string }>>([]);
-  const [showLater, setShowLater] = useState(false);
   const [reminderTime, setReminderTime] = useState('09:00');
   const loadLater = async () => {
     const r = await fetch('/api/later');
@@ -364,6 +363,55 @@ export function App() {
   const doneCount = plan ? plan.blocks.filter((b) => b.done).length : 0;
   const totalCount = plan ? plan.blocks.length : 0;
   const doneToday = plan && new Date(plan.createdAt).toDateString() === new Date().toDateString() ? plan.blocks.filter((b) => b.done) : [];
+  const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
+  const allDone = totalCount > 0 && doneCount === totalCount;
+  const sideTools = (
+    <>
+      <details className="rounded-2xl bg-white/60 p-3 text-sm">
+        <summary className="cursor-pointer font-bold">Later ({later.length})</summary>
+        {later.length === 0 && <p className="pt-2 text-[var(--muted)]">Nothing waiting. Tasks you untick when carrying over land here.</p>}
+        {later.map((t) => (
+          <div key={t.id} className="flex items-center justify-between gap-2 pt-2 font-bold">
+            {t.title}
+            <span className="flex gap-1">
+              <button type="button" className="pill-btn pill-btn-glass" onClick={() => planLater(t)}>Plan it</button>
+              <button type="button" className="pill-btn pill-btn-glass" aria-label={`Remove ${t.title}`} onClick={async () => { await fetch(`/api/later/${t.id}`, { method: 'DELETE' }); void loadLater(); }}>Remove</button>
+            </span>
+          </div>
+        ))}
+      </details>
+      <details className="rounded-2xl bg-white/60 p-3 text-sm">
+        <summary className="cursor-pointer font-bold">Reminders and account</summary>
+        <div className="flex flex-wrap items-center gap-2 pt-3">
+          <label className="font-bold">Daily reminder at <input type="time" value={reminderTime} onChange={(e) => setReminderTime(e.target.value)} className="rounded-xl border bg-white/80 px-2 py-1" /></label>
+          <button type="button" className="pill-btn pill-btn-glass" onClick={downloadReminder}>Add to calendar</button>
+          <button type="button" className="pill-btn pill-btn-glass" onClick={newRecoveryCode}>New recovery code</button>
+        </div>
+      </details>
+    </>
+  );
+  const sideCards = (
+    <>
+      {activeBlock && (
+        <div className="space-y-2 rounded-2xl bg-white/60 p-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">Up next</p>
+          <p className="font-bold leading-snug">{activeBlock.title}</p>
+          {timerRunning && <p role="timer" className="font-display text-2xl font-extrabold tabular-nums">{Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}</p>}
+          <button type="button" className="pill-btn pill-btn-primary w-full" onClick={timerRunning ? timer.pause : () => startBlockTimer(activeBlock)}>{timerRunning ? 'Pause' : 'Start'}</button>
+        </div>
+      )}
+      {totalCount > 0 && (
+        <div className="space-y-2 rounded-2xl bg-white/60 p-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">Progress</p>
+          <p className="font-bold">{doneCount} of {totalCount} blocks · {streak?.todayMinutes ?? 0} min focused</p>
+          <div role="progressbar" aria-label="Blocks done" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="h-2 rounded-full bg-white/80">
+            <div className="h-2 rounded-full bg-[var(--accent)]" style={{ width: `${pct}%` }} />
+          </div>
+          {streak && <p className="text-sm">{streak.streakDays}-day streak</p>}
+        </div>
+      )}
+    </>
+  );
   const summary = doneToday.length ? `Today: ${doneToday.length} block${doneToday.length > 1 ? 's' : ''} done · ${doneToday.reduce((n, b) => n + b.durationMinutes, 0)} minutes focused` : '';
   const pctDone = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
   const now = new Date();
@@ -423,6 +471,15 @@ export function App() {
                 <span>Saved plans</span>
               </button>
             </nav>
+          </div>
+
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3">
+            {sideCards}
+            {sideTools}
+            <div className="mt-auto flex items-center gap-3 pt-2">
+              <DeskBuddy mood={timerRunning ? 'focused' : allDone ? 'cheer' : 'calm'} size={56} />
+              <p className="text-sm font-bold">{timerRunning ? 'You’re in the zone.' : allDone ? 'All done. Nice work!' : 'Ready when you are.'}</p>
+            </div>
           </div>
 
           <div className="border-t border-white/60 pt-3 space-y-2">
@@ -573,7 +630,6 @@ export function App() {
                   <div className="flex justify-center gap-4 text-sm underline">
                     {plan && <button type="button" onClick={() => setShowPlan((v) => !v)}>{showPlan ? 'Hide plan' : `See plan (${doneCount}/${totalCount})`}</button>}
                     <button type="button" onClick={() => setShowPlanner((v) => !v)}>New plan</button>
-                    <button type="button" onClick={() => setShowLater((v) => !v)}>Later ({later.length})</button>
                   </div>
                 </section>
               )}
@@ -585,29 +641,7 @@ export function App() {
                   <button type="button" className="pill-btn pill-btn-glass" onClick={() => setRecoveryCode(null)}>I’ve saved it</button>
                 </section>
               )}
-              {showLater && (
-                <section className="glass-sheet space-y-2 p-5">
-                  <h2 className="font-display text-lg font-bold">Later</h2>
-                  {later.length === 0 && <p className="text-sm text-[var(--muted)]">Nothing waiting. Tasks you untick when carrying over land here.</p>}
-                  {later.map((t) => (
-                    <div key={t.id} className="flex items-center justify-between gap-2 font-bold">
-                      {t.title}
-                      <span className="flex gap-2">
-                        <button type="button" className="pill-btn pill-btn-glass" onClick={() => planLater(t)}>Plan it</button>
-                        <button type="button" className="pill-btn pill-btn-glass" aria-label={`Remove ${t.title}`} onClick={async () => { await fetch(`/api/later/${t.id}`, { method: 'DELETE' }); void loadLater(); }}>Remove</button>
-                      </span>
-                    </div>
-                  ))}
-                </section>
-              )}
-              <details className="glass-sheet p-4 text-sm">
-                <summary className="cursor-pointer font-bold">Reminders and account</summary>
-                <div className="flex flex-wrap items-center gap-2 pt-3">
-                  <label className="font-bold">Daily reminder at <input type="time" value={reminderTime} onChange={(e) => setReminderTime(e.target.value)} className="rounded-xl border bg-white/80 px-2 py-1" /></label>
-                  <button type="button" className="pill-btn pill-btn-glass" onClick={downloadReminder}>Add to calendar</button>
-                  <button type="button" className="pill-btn pill-btn-glass" onClick={newRecoveryCode}>New recovery code</button>
-                </div>
-              </details>
+              <div className="space-y-3 md:hidden">{sideTools}</div>
 
               {(showPlanner || !plan) && (<>
               {/* Energy & Brain-Dump Composer */}
