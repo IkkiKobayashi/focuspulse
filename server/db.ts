@@ -107,6 +107,10 @@ export function createDatabase(dbPath?: string): DatabaseSync {
 }
 
 function migrateLegacySchema(db: DatabaseSync): void {
+  if (!(db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>).some((c) => c.name === 'recovery_hash')) {
+    db.exec('ALTER TABLE users ADD COLUMN recovery_hash TEXT');
+  }
+  db.exec('CREATE TABLE IF NOT EXISTS later_tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, duration_minutes INTEGER NOT NULL, created_at TEXT NOT NULL)');
   const cols = db.prepare('PRAGMA table_info(plans)').all() as Array<{ name: string }>;
   const hasUserId = cols.some((c) => c.name === 'user_id');
   if (!hasUserId) {
@@ -134,7 +138,6 @@ export function createUser(db: DatabaseSync, username: string, passwordHash: str
     .prepare('INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)')
     .run(username.trim(), passwordHash, now);
   const userId = Number(res.lastInsertRowid);
-  seedStarterPlanForUser(db, userId);
   return { id: userId, username: username.trim() };
 }
 
@@ -338,6 +341,8 @@ export function carryOverPlan(db: DatabaseSync, userId: number, planId: number, 
       savePlan(db, userId, { ...old, availableMinutes: kept.reduce((n, b) => n + b.durationMinutes, 0), blocks: kept });
     }
     const remove = db.prepare('DELETE FROM blocks WHERE id = ?');
+    const later = db.prepare('INSERT INTO later_tasks (user_id, title, duration_minutes, created_at) VALUES (?, ?, ?, ?)');
+    pending.filter((b) => !keepIds.includes(b.id)).forEach((b) => later.run(userId, b.title, b.durationMinutes, new Date().toISOString()));
     pending.forEach((b) => remove.run(b.id));
     db.exec('COMMIT');
   } catch (err) {
@@ -345,6 +350,19 @@ export function carryOverPlan(db: DatabaseSync, userId: number, planId: number, 
     throw err;
   }
   return true;
+}
+
+export function setCredentials(db: DatabaseSync, userId: number, recoveryHash: string, passwordHash?: string): void {
+  if (passwordHash) db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, userId);
+  db.prepare('UPDATE users SET recovery_hash = ? WHERE id = ?').run(recoveryHash, userId);
+}
+
+export function listLater(db: DatabaseSync, userId: number): Array<{ id: number; title: string }> {
+  return db.prepare('SELECT id, title FROM later_tasks WHERE user_id = ? ORDER BY id').all(userId) as unknown as Array<{ id: number; title: string }>;
+}
+
+export function deleteLater(db: DatabaseSync, userId: number, id: number): void {
+  db.prepare('DELETE FROM later_tasks WHERE id = ? AND user_id = ?').run(id, userId);
 }
 
 export function updateBlock(

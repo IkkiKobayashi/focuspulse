@@ -36,10 +36,8 @@ describe('FocusPulse API & Auth', () => {
         .send({ username: 'michael', password: 'Focus2026' });
       expect(dup.status).toBe(409);
 
-      // Starter plan seeded for newly registered user
       const today = await agent.get('/api/plans/today');
-      expect(today.status).toBe(200);
-      expect(today.body.plan.blocks.length).toBeGreaterThanOrEqual(3);
+      expect(today.body.plan).toBeNull();
 
       // Generate a 480-minute (8h) plan
       const gen = await agent

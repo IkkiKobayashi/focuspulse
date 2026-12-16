@@ -48,6 +48,9 @@ export function validatePassword(password: string): PasswordCheckResult {
   return { valid, hasMinLength, hasLetter, hasUppercase, hasNumber, message };
 }
 
+export const newRecoveryCode = (): string => (crypto.randomBytes(10).toString('hex').toUpperCase().match(/.{5}/g) ?? []).join('-');
+export const normalizeRecoveryCode = (c: string): string => c.replace(/[^a-z0-9]/gi, '').toUpperCase();
+
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(password, salt, 64).toString('hex');

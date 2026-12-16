@@ -13,6 +13,8 @@ import {
   validateUsername,
   verifyPassword,
   verifySessionToken,
+  newRecoveryCode,
+  normalizeRecoveryCode,
 } from './auth.js';
 import {
   addManualBlock,
@@ -28,6 +30,9 @@ import {
   savePlan,
   updateBlock,
   carryOverPlan,
+  setCredentials,
+  listLater,
+  deleteLater,
 } from './db.js';
 import { generateEnergyPlan } from './planner.js';
 import type { AuthUser, BlockKind, EnergyLevel } from './types.js';
@@ -119,8 +124,10 @@ export function createApp(dbPath?: string): { app: Express; db: DatabaseSync } {
     }
 
     const user = createUser(db, usernameCheck.value, hashPassword(rawPassword));
+    const recoveryCode = newRecoveryCode();
+    setCredentials(db, user.id, hashPassword(normalizeRecoveryCode(recoveryCode)));
     setSessionCookie(res, user);
-    res.status(201).json({ user });
+    res.status(201).json({ user, recoveryCode });
   });
 
   app.post('/api/auth/login', (req, res) => {
@@ -142,6 +149,51 @@ export function createApp(dbPath?: string): { app: Express; db: DatabaseSync } {
     const user: AuthUser = { id: record.id, username: record.username };
     setSessionCookie(res, user);
     res.json({ user });
+  });
+
+  const resetFails = new Map<string, number>();
+  app.post('/api/auth/recovery-code', requireAuth, (req: AuthedRequest, res) => {
+    const recoveryCode = newRecoveryCode();
+    setCredentials(db, req.user!.id, hashPassword(normalizeRecoveryCode(recoveryCode)));
+    res.json({ recoveryCode });
+  });
+
+  app.post('/api/auth/reset', (req, res) => {
+    const b = req.body as { username?: unknown; recoveryCode?: unknown; newPassword?: unknown };
+    const name = typeof b.username === 'string' ? b.username.trim().toLowerCase() : '';
+    const code = typeof b.recoveryCode === 'string' ? normalizeRecoveryCode(b.recoveryCode) : '';
+    const pw = typeof b.newPassword === 'string' ? b.newPassword : '';
+    if ((resetFails.get(name) ?? 0) >= 5) {
+      res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
+      return;
+    }
+    const check = validatePassword(pw);
+    if (!check.valid) {
+      res.status(400).json({ error: check.message });
+      return;
+    }
+    const rec = (name ? findUserByUsername(db, name) : null) as unknown as { id: number; username: string; recovery_hash?: string | null } | null;
+    if (!rec?.recovery_hash || !verifyPassword(code, rec.recovery_hash)) {
+      resetFails.set(name, (resetFails.get(name) ?? 0) + 1);
+      setTimeout(() => resetFails.delete(name), 15 * 60 * 1000).unref();
+      res.status(401).json({ error: 'Username or recovery code is incorrect.' });
+      return;
+    }
+    resetFails.delete(name);
+    const recoveryCode = newRecoveryCode();
+    setCredentials(db, rec.id, hashPassword(normalizeRecoveryCode(recoveryCode)), hashPassword(pw));
+    const user: AuthUser = { id: rec.id, username: rec.username };
+    setSessionCookie(res, user);
+    res.json({ user, recoveryCode });
+  });
+
+  app.get('/api/later', requireAuth, (req: AuthedRequest, res) => {
+    res.json({ tasks: listLater(db, req.user!.id) });
+  });
+
+  app.delete('/api/later/:id', requireAuth, (req: AuthedRequest, res) => {
+    deleteLater(db, req.user!.id, Number(req.params.id));
+    res.json({ ok: true });
   });
 
   app.post('/api/auth/logout', (_req, res) => {

@@ -71,9 +71,39 @@ export function App() {
   const timer = useTimer();
   const { blockId: activeBlockId, target: targetMinutes, left: secondsLeft, running: timerRunning } = timer;
   const [showPlan, setShowPlan] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
+  const [later, setLater] = useState<Array<{ id: number; title: string }>>([]);
+  const [showLater, setShowLater] = useState(false);
+  const [reminderTime, setReminderTime] = useState('09:00');
+  const loadLater = async () => {
+    const r = await fetch('/api/later');
+    if (r.ok) setLater(((await r.json()) as { tasks: Array<{ id: number; title: string }> }).tasks);
+  };
+  const planLater = async (t: { id: number; title: string }) => {
+    await fetch(`/api/later/${t.id}`, { method: 'DELETE' });
+    setBrainDump((d) => (d ? `${d}\n${t.title}` : t.title));
+    setShowPlanner(true);
+    void loadLater();
+  };
+  const newRecoveryCode = async () => {
+    const r = await fetch('/api/auth/recovery-code', { method: 'POST' });
+    if (r.ok) setRecoveryCode(((await r.json()) as { recoveryCode: string }).recoveryCode);
+  };
+  const downloadReminder = () => {
+    const p = (n: number) => String(n).padStart(2, '0');
+    const d = new Date();
+    const day = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+    const [h, m] = reminderTime.split(':');
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//FocusPulse//EN', 'BEGIN:VEVENT', `UID:focuspulse-${day}`, `DTSTAMP:${day}T000000`, `DTSTART:${day}T${h}${m}00`, 'DURATION:PT15M', 'RRULE:FREQ=DAILY', 'SUMMARY:FocusPulse: start your next focus block', 'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:Time for a focus block', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    link.download = 'focuspulse-reminder.ics';
+    link.click();
+  };
   const [showPlanner, setShowPlanner] = useState(false);
 
   const loadToday = async () => {
+    void loadLater();
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -328,11 +358,13 @@ export function App() {
 
   if (!user) {
     const initialMode = window.location.pathname === '/register' ? 'register' : 'login';
-    return <AuthScreen initialMode={initialMode} onAuthenticated={(u) => setUser(u)} />;
+    return <AuthScreen initialMode={initialMode} onAuthenticated={(u, c) => { setUser(u); if (c) setRecoveryCode(c); }} />;
   }
 
   const doneCount = plan ? plan.blocks.filter((b) => b.done).length : 0;
   const totalCount = plan ? plan.blocks.length : 0;
+  const doneToday = plan && new Date(plan.createdAt).toDateString() === new Date().toDateString() ? plan.blocks.filter((b) => b.done) : [];
+  const summary = doneToday.length ? `Today: ${doneToday.length} block${doneToday.length > 1 ? 's' : ''} done · ${doneToday.reduce((n, b) => n + b.durationMinutes, 0)} minutes focused` : '';
   const pctDone = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
   const now = new Date();
   const windowHours = Math.floor(availableMinutes / 60);
@@ -472,6 +504,7 @@ export function App() {
               finished={timer.done}
               onToggleRun={timerRunning ? timer.pause : timer.start}
               onReset={timer.reset}
+              onTestSound={timer.testSound}
               onAdjustDuration={handleAdjustTimerDuration}
               onFinishBlock={() => {
                 if (activeBlock) void handleToggleDone(activeBlock);
@@ -529,6 +562,7 @@ export function App() {
               ) : (
                 <section className="glass-sheet p-8 text-center space-y-3">
                   <h2 className="font-display text-2xl font-extrabold">{activeBlock ? activeBlock.title : 'All caught up. Nice work!'}</h2>
+                  {summary && <p className="text-sm font-bold text-[var(--accent)]">{summary}</p>}
                   {activeBlock && (
                     <>
                       <p className="text-sm text-[var(--muted)]">{formatMinutesLabel(activeBlock.durationMinutes)} · {activeBlock.tip}</p>
@@ -539,15 +573,48 @@ export function App() {
                   <div className="flex justify-center gap-4 text-sm underline">
                     {plan && <button type="button" onClick={() => setShowPlan((v) => !v)}>{showPlan ? 'Hide plan' : `See plan (${doneCount}/${totalCount})`}</button>}
                     <button type="button" onClick={() => setShowPlanner((v) => !v)}>New plan</button>
+                    <button type="button" onClick={() => setShowLater((v) => !v)}>Later ({later.length})</button>
                   </div>
                 </section>
               )}
+
+              {recoveryCode && (
+                <section role="status" className="glass-sheet space-y-2 p-5">
+                  <p className="font-bold">Save your recovery code. It is shown only once and lets you reset your password:</p>
+                  <p className="font-mono text-lg font-extrabold select-all">{recoveryCode}</p>
+                  <button type="button" className="pill-btn pill-btn-glass" onClick={() => setRecoveryCode(null)}>I’ve saved it</button>
+                </section>
+              )}
+              {showLater && (
+                <section className="glass-sheet space-y-2 p-5">
+                  <h2 className="font-display text-lg font-bold">Later</h2>
+                  {later.length === 0 && <p className="text-sm text-[var(--muted)]">Nothing waiting. Tasks you untick when carrying over land here.</p>}
+                  {later.map((t) => (
+                    <div key={t.id} className="flex items-center justify-between gap-2 font-bold">
+                      {t.title}
+                      <span className="flex gap-2">
+                        <button type="button" className="pill-btn pill-btn-glass" onClick={() => planLater(t)}>Plan it</button>
+                        <button type="button" className="pill-btn pill-btn-glass" aria-label={`Remove ${t.title}`} onClick={async () => { await fetch(`/api/later/${t.id}`, { method: 'DELETE' }); void loadLater(); }}>Remove</button>
+                      </span>
+                    </div>
+                  ))}
+                </section>
+              )}
+              <details className="glass-sheet p-4 text-sm">
+                <summary className="cursor-pointer font-bold">Reminders and account</summary>
+                <div className="flex flex-wrap items-center gap-2 pt-3">
+                  <label className="font-bold">Daily reminder at <input type="time" value={reminderTime} onChange={(e) => setReminderTime(e.target.value)} className="rounded-xl border bg-white/80 px-2 py-1" /></label>
+                  <button type="button" className="pill-btn pill-btn-glass" onClick={downloadReminder}>Add to calendar</button>
+                  <button type="button" className="pill-btn pill-btn-glass" onClick={newRecoveryCode}>New recovery code</button>
+                </div>
+              </details>
 
               {(showPlanner || !plan) && (<>
               {/* Energy & Brain-Dump Composer */}
               <section className="glass-sheet p-5">
                 <form onSubmit={handleGenerate} className="space-y-4">
                   <h2 className="font-display text-lg font-bold">What’s on your mind?</h2>
+                  {!plan && <p className="text-sm text-[var(--muted)]">Welcome! Type what you need to do and I’ll turn it into small steps.</p>}
 
                   <div>
                     <div>

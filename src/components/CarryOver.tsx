@@ -6,7 +6,7 @@ export function CarryOver({ blocks, onConfirm }: { blocks: TimeboxBlock[]; onCon
   return (
     <section className="glass-sheet p-5 space-y-3">
       <h2 className="font-display text-xl font-extrabold">Still want to do these?</h2>
-      <p className="text-sm text-[var(--muted)]">Untick anything you want to drop. Dropped tasks are deleted.</p>
+      <p className="text-sm text-[var(--muted)]">Untick anything for later. It will wait in your Later list.</p>
       {blocks.map((b) => (
         <label key={b.id} className="flex min-h-[44px] items-center gap-3 font-bold">
           <input type="checkbox" className="h-5 w-5 accent-[#0F766E]" checked={!dropped.includes(b.id)}

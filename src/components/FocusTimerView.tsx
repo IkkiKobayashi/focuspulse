@@ -9,6 +9,7 @@ interface FocusTimerViewProps {
   targetMinutes: number;
   running: boolean;
   finished: boolean;
+  onTestSound: () => void;
   onToggleRun: () => void;
   onReset: () => void;
   onAdjustDuration: (newMinutes: number) => void;
@@ -36,7 +37,7 @@ export function formatMinutesLabel(totalMins: number): string {
 }
 
 export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
-  block, secondsLeft, targetMinutes, running, finished, onToggleRun, onReset, onAdjustDuration, onFinishBlock, onBackToday,
+  block, secondsLeft, targetMinutes, running, finished, onTestSound, onToggleRun, onReset, onAdjustDuration, onFinishBlock, onBackToday,
 }) => (
   <section className="glass-sheet mx-auto max-w-md p-8 text-center space-y-4">
     <h2 className="font-display text-xl font-bold">{block ? block.title : 'Open focus session'}</h2>
@@ -52,6 +53,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
         {[-5, 5].map((d) => <button key={d} type="button" className="pill-btn pill-btn-glass" onClick={() => onAdjustDuration(targetMinutes + d)}>{d > 0 ? '+' : ''}{d}m</button>)}
         {[15, 25, 45, 60].map((m) => <button key={m} type="button" className="pill-btn pill-btn-glass" onClick={() => onAdjustDuration(m)}>{m}m</button>)}
         <button type="button" className="pill-btn pill-btn-glass" onClick={onReset}>Reset</button>
+        <button type="button" className="pill-btn pill-btn-glass" onClick={onTestSound}>Test sound</button>
       </div>
       <label className="mt-3 block font-bold">Custom minutes{' '}
         <input key={targetMinutes} type="number" min={1} max={MAX_TIMER_MINUTES} defaultValue={targetMinutes}
