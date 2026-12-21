@@ -7,3 +7,10 @@ data/*.db-shm
 .env
 .env.local
 coverage
+data/.session-secret
+*.patch
+*.log
+.DS_Store
+Thumbs.db
+.vscode
+.idea

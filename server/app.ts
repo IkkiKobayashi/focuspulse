@@ -46,6 +46,7 @@ function setSessionCookie(res: Response, user: AuthUser): void {
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
     path: '/',
     maxAge: SESSION_TTL_MS,
   });
