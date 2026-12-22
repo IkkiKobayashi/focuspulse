@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Eye, EyeOff, Lock, User } from 'lucide-react';
 import type { AuthUser } from '../types';
-import { DeskBackdropArt, DeskBuddy } from './Mascot';
+import { DeskBackdropArt, PaceBuddy } from './Mascot';
 
 interface AuthScreenProps {
   initialMode: 'login' | 'register';
@@ -74,68 +74,77 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
   };
 
   return (
-    <div className="min-h-screen relative flex items-center justify-center px-4 py-10">
-      <DeskBackdropArt />
+    <div className="min-h-screen relative flex items-center justify-center px-4 py-8 sm:py-10">
+      <DeskBackdropArt companionMood={mode === 'register' ? 'high' : 'medium'} />
 
-      <div className="relative z-10 w-full max-w-[960px] grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,420px)] items-center">
-        {/* Left: Calm welcome & drifted mini preview cards */}
-        <div className="space-y-6 text-center md:text-left">
+      <div className="relative z-10 w-full max-w-[860px] grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,390px)] items-center">
+        {/* Left: Calm welcome & clean tilted mini cards */}
+        <div className="space-y-5 text-center md:text-left">
           <div className="inline-flex items-center gap-3">
-            <DeskBuddy mood="calm" size={56} />
-            <span className="font-display text-3xl font-extrabold text-[var(--ink)]">
-              FocusPulse
+            <PaceBuddy
+              mood={mode === 'register' ? 'high' : 'medium'}
+              size={60}
+              className="shrink-0"
+            />
+            <span className="font-display text-3xl font-black tracking-tight text-[var(--ink)]">
+              Pace
             </span>
           </div>
 
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold leading-tight text-[var(--ink)]">
+          <h1 className="font-display text-3xl sm:text-[38px] font-black leading-[1.12] text-[var(--ink)]">
             Match your tasks to the energy you have right now.
           </h1>
-          <p className="text-base text-[var(--muted)] max-w-md mx-auto md:mx-0">
-            Turn messy to-dos into realistic timeboxed blocks, adjust your timer up to 8 hours, and keep your daily focus streak alive.
+          <p className="text-[15px] text-[var(--muted)] max-w-md mx-auto md:mx-0">
+            Break messy to-dos into realistic timeblocks, run focused sprints up to 8 hours, and keep your daily streak going.
           </p>
 
-          <div className="hidden md:grid grid-cols-2 gap-3 max-w-md pt-2">
+          <div className="hidden md:grid grid-cols-2 gap-3 max-w-[400px] pt-1">
             <div
-              className="glass-sheet p-4 text-left"
-              style={{ transform: 'rotate(-2deg)' }}
+              className="glass-sheet card-drift p-4 text-left space-y-2"
+              style={{ '--card-tilt': '-2deg' } as React.CSSProperties}
             >
-              <span className="text-[11px] font-bold uppercase tracking-[0.07em] text-[var(--accent)]">
+              <span className="block text-[11px] font-extrabold uppercase tracking-[0.07em] text-[var(--accent)]">
                 Energy-matched
               </span>
-              <p className="font-display mt-1 text-base font-bold">
-                15m warm-up · 25m sprint
-              </p>
-              <p className="text-xs text-[var(--muted)] mt-0.5">
-                Flexible windows from 15m up to 8h
-              </p>
+              <div className="flex flex-col gap-1.5">
+                <span className="kind-pill-warmup inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold whitespace-nowrap">
+                  15m warm-up
+                </span>
+                <span className="kind-pill-focus inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold whitespace-nowrap">
+                  25m focus sprint
+                </span>
+                <span className="kind-pill-break inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold whitespace-nowrap">
+                  5m break
+                </span>
+              </div>
             </div>
 
             <div
-              className="glass-sheet p-4 text-left"
-              style={{ transform: 'rotate(2deg)' }}
+              className="glass-sheet card-drift p-4 text-left flex flex-col justify-between"
+              style={{ '--card-tilt': '2deg', animationDelay: '0.6s' } as React.CSSProperties}
             >
-              <span className="text-[11px] font-bold uppercase tracking-[0.07em] text-[var(--done)]">
-                Adjustable timer
+              <span className="block text-[11px] font-extrabold uppercase tracking-[0.07em] text-[var(--done)]">
+                Focus timer
               </span>
-              <p className="font-display mt-1 text-2xl font-extrabold tabular-nums">
-                01:30:00
+              <p className="font-display my-1 text-3xl font-black tabular-nums leading-none text-[var(--ink)]">
+                25:00
               </p>
-              <p className="text-xs text-[var(--muted)] mt-0.5">
-                Custom durations up to 8 hours
+              <p className="text-xs font-bold text-[var(--muted)] whitespace-nowrap">
+                Custom up to 8 hours
               </p>
             </div>
           </div>
         </div>
 
-        {/* Right: Login / Register Form */}
-        <section className="glass-sheet p-6 sm:p-8">
-          <div className="flex rounded-full bg-white/60 p-1 border border-white/80 mb-6">
+        {/* Right: Login / Register Card */}
+        <section className="glass-sheet p-6 sm:p-7">
+          <div className="flex rounded-full bg-white/65 p-1 border border-white/85 mb-5">
             <button
               type="button"
               onClick={() => switchMode('login')}
-              className={`flex-1 min-h-[42px] rounded-full text-sm font-bold cursor-pointer transition-colors ${
+              className={`flex-1 min-h-[44px] rounded-full text-sm font-extrabold cursor-pointer transition-colors ${
                 mode === 'login'
-                  ? 'bg-[#0F766E] text-white shadow-sm'
+                  ? 'bg-[var(--accent)] text-white shadow-sm'
                   : 'text-[var(--muted)] hover:text-[var(--ink)]'
               }`}
             >
@@ -144,9 +153,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
             <button
               type="button"
               onClick={() => switchMode('register')}
-              className={`flex-1 min-h-[42px] rounded-full text-sm font-bold cursor-pointer transition-colors ${
+              className={`flex-1 min-h-[44px] rounded-full text-sm font-extrabold cursor-pointer transition-colors ${
                 mode === 'register'
-                  ? 'bg-[#0F766E] text-white shadow-sm'
+                  ? 'bg-[var(--accent)] text-white shadow-sm'
                   : 'text-[var(--muted)] hover:text-[var(--ink)]'
               }`}
             >
@@ -154,13 +163,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
             </button>
           </div>
 
-          <h2 className="font-display text-2xl font-extrabold">
-            {mode === 'login' ? 'Welcome back' : 'Create your account'}
+          <h2 className="font-display text-2xl font-black">
+            {mode === 'login' ? 'Welcome back' : 'Pick a username'}
           </h2>
           <p className="mt-1 text-sm text-[var(--muted)]">
             {mode === 'login'
-              ? 'Sign in with your username and password to open your schedule.'
-              : 'Just pick a username and a strong password—no email needed.'}
+              ? 'Sign in to open today’s schedule.'
+              : 'Just a username and strong password—no email needed.'}
           </p>
 
           {errorMsg && (
@@ -176,7 +185,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
             <div>
               <label
                 htmlFor="auth-username"
-                className="block text-xs font-bold uppercase tracking-[0.07em] text-[var(--muted)] mb-1.5"
+                className="block text-xs font-extrabold uppercase tracking-[0.07em] text-[var(--muted)] mb-1.5"
               >
                 Username
               </label>
@@ -190,7 +199,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="e.g. Michael"
-                  className="w-full min-h-[46px] rounded-2xl border border-white/85 bg-white/80 pl-10 pr-4 text-[15px] focus:border-[#0F766E] focus:outline-none"
+                  className="w-full min-h-[46px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-4 text-[15px] focus:border-[var(--accent)] focus:outline-none"
                 />
               </div>
             </div>
@@ -198,7 +207,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
             <div>
               <label
                 htmlFor="auth-password"
-                className="block text-xs font-bold uppercase tracking-[0.07em] text-[var(--muted)] mb-1.5"
+                className="block text-xs font-extrabold uppercase tracking-[0.07em] text-[var(--muted)] mb-1.5"
               >
                 Password
               </label>
@@ -212,13 +221,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full min-h-[46px] rounded-2xl border border-white/85 bg-white/80 pl-10 pr-12 text-[15px] focus:border-[#0F766E] focus:outline-none"
+                  className="w-full min-h-[46px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-12 text-[15px] focus:border-[var(--accent)] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2 flex h-9 w-9 items-center justify-center rounded-full text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+                  className="absolute right-1.5 flex h-10 w-10 items-center justify-center rounded-full text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -226,8 +235,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
             </div>
 
             {mode === 'register' && (
-              <div className="rounded-2xl border border-white/80 bg-white/60 p-3.5 space-y-1.5">
-                <p className="text-xs font-bold text-[var(--muted)]">Password requirements</p>
+              <div className="rounded-2xl border border-white/80 bg-white/65 p-3.5 space-y-1.5">
+                <p className="text-xs font-extrabold text-[var(--muted)]">Password requirements</p>
                 <ul className="grid grid-cols-2 gap-1.5 text-xs font-bold">
                   {[
                     { ok: pwRules.hasMinLength, label: '8+ characters' },
@@ -238,12 +247,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
                     <li
                       key={rule.label}
                       className={`flex items-center gap-1.5 ${
-                        rule.ok ? 'text-[#15803D]' : 'text-[var(--muted)]'
+                        rule.ok ? 'text-[var(--done)]' : 'text-[var(--muted)]'
                       }`}
                     >
                       <span
-                        className={`flex h-4 w-4 items-center justify-center rounded-full ${
-                          rule.ok ? 'bg-[#15803D] text-white' : 'bg-[#0F766E]/15 text-transparent'
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+                          rule.ok ? 'bg-[var(--done)] text-white' : 'bg-black/10 text-transparent'
                         }`}
                       >
                         <Check className="h-3 w-3" />
@@ -265,36 +274,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
                   ? 'Creating account...'
                   : 'Signing in...'
                 : mode === 'register'
-                ? 'Create account'
+                ? 'Start using Pace'
                 : 'Sign in'}
             </button>
           </form>
-
-          <p className="mt-5 text-center text-sm text-[var(--muted)]">
-            {mode === 'login' ? (
-              <>
-                New here?{' '}
-                <button
-                  type="button"
-                  onClick={() => switchMode('register')}
-                  className="font-bold text-[var(--accent)] hover:underline cursor-pointer"
-                >
-                  Create an account
-                </button>
-              </>
-            ) : (
-              <>
-                Already have an account?{' '}
-                <button
-                  type="button"
-                  onClick={() => switchMode('login')}
-                  className="font-bold text-[var(--accent)] hover:underline cursor-pointer"
-                >
-                  Sign in
-                </button>
-              </>
-            )}
-          </p>
         </section>
       </div>
     </div>

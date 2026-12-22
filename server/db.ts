@@ -1,12 +1,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { AuthUser, BlockKind, DayDot, EnergyLevel, FocusPlan, StreakSummary, TimeboxBlock } from './types.js';
+import type {
+  AuthUser,
+  BlockKind,
+  DayDot,
+  EnergyLevel,
+  FocusPlan,
+  ParkedThought,
+  StreakSummary,
+  ThemeId,
+  TimeboxBlock,
+  UserPreferences,
+} from './types.js';
 
 interface UserRow {
   id: number;
   username: string;
   password_hash: string;
+  theme?: string;
+  reduce_effects?: number;
+  sound_enabled?: number;
   created_at: string;
 }
 
@@ -19,6 +33,7 @@ interface PlanRow {
   available_minutes: number;
   provider: 'gemini' | 'openai' | 'local';
   strategy_note: string;
+  is_pinned?: number;
   created_at: string;
 }
 
@@ -37,11 +52,31 @@ interface BlockRow {
   completed_minutes: number;
 }
 
+interface ThoughtRow {
+  id: number;
+  user_id: number;
+  text: string;
+  created_at: string;
+}
+
+const VALID_THEMES: ThemeId[] = ['mint', 'peach', 'sky'];
+
+function normalizeTheme(raw: unknown): ThemeId {
+  return raw === 'peach' || raw === 'sky' ? raw : 'mint';
+}
+
+export function localIsoDate(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function isoDateOffset(daysAgo: number): string {
   const d = new Date();
-  d.setHours(0, 0, 0, 0);
+  d.setHours(12, 0, 0, 0);
   d.setDate(d.getDate() - daysAgo);
-  return d.toISOString().slice(0, 10);
+  return localIsoDate(d);
 }
 
 function shortWeekday(iso: string): string {
@@ -64,6 +99,9 @@ export function createDatabase(dbPath?: string): DatabaseSync {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT NOT NULL UNIQUE COLLATE NOCASE,
       password_hash TEXT NOT NULL,
+      theme TEXT NOT NULL DEFAULT 'mint',
+      reduce_effects INTEGER NOT NULL DEFAULT 0,
+      sound_enabled INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
 
@@ -76,6 +114,7 @@ export function createDatabase(dbPath?: string): DatabaseSync {
       available_minutes INTEGER NOT NULL,
       provider TEXT NOT NULL DEFAULT 'local',
       strategy_note TEXT NOT NULL,
+      is_pinned INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
 
@@ -100,6 +139,13 @@ export function createDatabase(dbPath?: string): DatabaseSync {
       focus_minutes INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (user_id, day_iso)
     );
+
+    CREATE TABLE IF NOT EXISTS parked_thoughts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      text TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
   `);
 
   migrateLegacySchema(db);
@@ -107,11 +153,32 @@ export function createDatabase(dbPath?: string): DatabaseSync {
 }
 
 function migrateLegacySchema(db: DatabaseSync): void {
-  const cols = db.prepare('PRAGMA table_info(plans)').all() as Array<{ name: string }>;
-  const hasUserId = cols.some((c) => c.name === 'user_id');
-  if (!hasUserId) {
+  const planCols = db.prepare('PRAGMA table_info(plans)').all() as Array<{ name: string }>;
+  if (!planCols.some((c) => c.name === 'user_id')) {
     db.exec('ALTER TABLE plans ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1');
   }
+  if (!planCols.some((c) => c.name === 'is_pinned')) {
+    db.exec('ALTER TABLE plans ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0');
+  }
+
+  const userCols = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+  if (!userCols.some((c) => c.name === 'theme')) {
+    db.exec("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'mint'");
+  }
+  if (!userCols.some((c) => c.name === 'reduce_effects')) {
+    db.exec('ALTER TABLE users ADD COLUMN reduce_effects INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!userCols.some((c) => c.name === 'sound_enabled')) {
+    db.exec('ALTER TABLE users ADD COLUMN sound_enabled INTEGER NOT NULL DEFAULT 1');
+  }
+}
+
+function mapUserPreferences(row: UserRow): UserPreferences {
+  return {
+    theme: normalizeTheme(row.theme),
+    reduceEffects: Boolean(row.reduce_effects),
+    soundEnabled: row.sound_enabled === undefined ? true : Boolean(row.sound_enabled),
+  };
 }
 
 export function findUserByUsername(db: DatabaseSync, username: string): UserRow | null {
@@ -123,9 +190,47 @@ export function findUserByUsername(db: DatabaseSync, username: string): UserRow 
 
 export function findUserById(db: DatabaseSync, id: number): AuthUser | null {
   const row = db
-    .prepare('SELECT id, username FROM users WHERE id = ?')
-    .get(id) as unknown as AuthUser | undefined;
-  return row ?? null;
+    .prepare('SELECT id, username, theme, reduce_effects, sound_enabled FROM users WHERE id = ?')
+    .get(id) as unknown as UserRow | undefined;
+  if (!row) return null;
+  return {
+    id: row.id,
+    username: row.username,
+    preferences: mapUserPreferences(row),
+  };
+}
+
+export function getUserPreferences(db: DatabaseSync, userId: number): UserPreferences {
+  const row = db
+    .prepare('SELECT theme, reduce_effects, sound_enabled FROM users WHERE id = ?')
+    .get(userId) as unknown as UserRow | undefined;
+  if (!row) return { theme: 'mint', reduceEffects: false, soundEnabled: true };
+  return mapUserPreferences(row);
+}
+
+export function updateUserPreferences(
+  db: DatabaseSync,
+  userId: number,
+  patch: Partial<UserPreferences>
+): UserPreferences {
+  const current = getUserPreferences(db, userId);
+  const nextTheme: ThemeId =
+    patch.theme && VALID_THEMES.includes(patch.theme) ? patch.theme : current.theme;
+  const nextReduce = patch.reduceEffects !== undefined ? patch.reduceEffects : current.reduceEffects;
+  const nextSound = patch.soundEnabled !== undefined ? patch.soundEnabled : current.soundEnabled;
+
+  db.prepare('UPDATE users SET theme = ?, reduce_effects = ?, sound_enabled = ? WHERE id = ?').run(
+    nextTheme,
+    nextReduce ? 1 : 0,
+    nextSound ? 1 : 0,
+    userId
+  );
+
+  return {
+    theme: nextTheme,
+    reduceEffects: nextReduce,
+    soundEnabled: nextSound,
+  };
 }
 
 export function createUser(db: DatabaseSync, username: string, passwordHash: string): AuthUser {
@@ -135,10 +240,14 @@ export function createUser(db: DatabaseSync, username: string, passwordHash: str
     .run(username.trim(), passwordHash, now);
   const userId = Number(res.lastInsertRowid);
   seedStarterPlanForUser(db, userId);
-  return { id: userId, username: username.trim() };
+  return {
+    id: userId,
+    username: username.trim(),
+    preferences: { theme: 'mint', reduceEffects: false, soundEnabled: true },
+  };
 }
 
-export function seedStarterPlanForUser(db: DatabaseSync, userId: number): void {
+export function seedStarterPlanForUser(db: DatabaseSync, userId: number, startLabel?: string): void {
   const insertCheckin = db.prepare(
     'INSERT OR IGNORE INTO user_daily_checkins (user_id, day_iso, focus_minutes) VALUES (?, ?, ?)'
   );
@@ -150,15 +259,15 @@ export function seedStarterPlanForUser(db: DatabaseSync, userId: number): void {
 
   const result = db
     .prepare(
-      `INSERT INTO plans (user_id, title, brain_dump, energy, available_minutes, provider, strategy_note, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO plans (user_id, title, brain_dump, energy, available_minutes, provider, strategy_note, is_pinned, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`
     )
     .run(
       userId,
       'Starter focus flow',
       sampleDump,
       'medium',
-      90,
+      70,
       'local',
       'Started with a 15-minute warm-up block, followed by focused 25-minute sprints and a short breather.',
       now
@@ -170,15 +279,13 @@ export function seedStarterPlanForUser(db: DatabaseSync, userId: number): void {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  const seedBlocks: Array<[string, string, string, BlockKind, number, string, string]> = [
+  const seedBlocks: Array<[string, string, string, BlockKind, number]> = [
     [
       'Skim today’s notes & pick your first clear goal',
       'Review today’s notes',
       'Write down the single concrete outcome you want from this session.',
       'warmup',
       15,
-      '1:00 PM',
-      '1:15 PM',
     ],
     [
       'Core build sprint on your main task',
@@ -186,8 +293,6 @@ export function seedStarterPlanForUser(db: DatabaseSync, userId: number): void {
       'Silence notifications until this block’s timer ring finishes.',
       'focus',
       25,
-      '1:15 PM',
-      '1:40 PM',
     ],
     [
       'Stand up, stretch & refill water',
@@ -195,8 +300,6 @@ export function seedStarterPlanForUser(db: DatabaseSync, userId: number): void {
       'Step away from the screen for a few minutes so your next round stays sharp.',
       'break',
       5,
-      '1:40 PM',
-      '1:45 PM',
     ],
     [
       'Test, polish & check off remaining items',
@@ -204,13 +307,15 @@ export function seedStarterPlanForUser(db: DatabaseSync, userId: number): void {
       'Verify what works before closing out the session.',
       'focus',
       25,
-      '1:45 PM',
-      '2:10 PM',
     ],
   ];
 
+  let cursor = startLabel ?? formatClock(new Date());
   seedBlocks.forEach((b, idx) => {
-    blockStmt.run(planId, idx, b[0], b[1], b[2], b[3], b[4], b[5], b[6], 0, 0);
+    const blockStart = cursor;
+    const blockEnd = addMinutesToLabel(blockStart, b[4]);
+    cursor = blockEnd;
+    blockStmt.run(planId, idx, b[0], b[1], b[2], b[3], b[4], blockStart, blockEnd, 0, 0);
   });
 }
 
@@ -241,8 +346,18 @@ function mapPlan(row: PlanRow, blocks: TimeboxBlock[]): FocusPlan {
     availableMinutes: row.available_minutes,
     provider: row.provider,
     strategyNote: row.strategy_note,
+    isPinned: Boolean(row.is_pinned),
     createdAt: row.created_at,
     blocks,
+  };
+}
+
+function mapThought(row: ThoughtRow): ParkedThought {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    text: row.text,
+    createdAt: row.created_at,
   };
 }
 
@@ -268,9 +383,9 @@ export function getPlanById(db: DatabaseSync, planId: number, userId: number): F
   return mapPlan(row, blockRows.map(mapBlock));
 }
 
-export function listRecentPlans(db: DatabaseSync, userId: number, limit = 8): FocusPlan[] {
+export function listRecentPlans(db: DatabaseSync, userId: number, limit = 20): FocusPlan[] {
   const rows = db
-    .prepare('SELECT * FROM plans WHERE user_id = ? ORDER BY id DESC LIMIT ?')
+    .prepare('SELECT * FROM plans WHERE user_id = ? ORDER BY is_pinned DESC, id DESC LIMIT ?')
     .all(userId, limit) as unknown as PlanRow[];
   const blockStmt = db.prepare('SELECT * FROM blocks WHERE plan_id = ? ORDER BY position ASC, id ASC');
   return rows.map((row) => {
@@ -289,14 +404,15 @@ export function savePlan(
     availableMinutes: number;
     provider: 'gemini' | 'openai' | 'local';
     strategyNote: string;
+    isPinned?: boolean;
     blocks: Array<Omit<TimeboxBlock, 'id' | 'planId' | 'position' | 'done' | 'completedMinutes'>>;
   }
 ): FocusPlan {
   const now = new Date().toISOString();
   const planRes = db
     .prepare(
-      `INSERT INTO plans (user_id, title, brain_dump, energy, available_minutes, provider, strategy_note, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO plans (user_id, title, brain_dump, energy, available_minutes, provider, strategy_note, is_pinned, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       userId,
@@ -306,6 +422,7 @@ export function savePlan(
       input.availableMinutes,
       input.provider,
       input.strategyNote,
+      input.isPinned ? 1 : 0,
       now
     );
 
@@ -322,12 +439,222 @@ export function savePlan(
   return getPlanById(db, planId, userId)!;
 }
 
+export function recalculatePlanTimestamps(
+  db: DatabaseSync,
+  userId: number,
+  planId: number,
+  opts?: { fromNow?: boolean; startLabel?: string }
+): FocusPlan | null {
+  const plan = getPlanById(db, planId, userId);
+  if (!plan) return null;
+
+  const fromNow = opts?.fromNow ?? false;
+  const updateStmt = db.prepare('UPDATE blocks SET position = ?, start_label = ?, end_label = ? WHERE id = ?');
+
+  let cursor: string;
+  if (fromNow) {
+    cursor = opts?.startLabel ?? formatClock(new Date());
+  } else {
+    cursor = opts?.startLabel ?? plan.blocks[0]?.startLabel ?? formatClock(new Date());
+  }
+
+  let totalMinutes = 0;
+  plan.blocks.forEach((b, idx) => {
+    totalMinutes += b.durationMinutes;
+    if (fromNow && b.done) {
+      updateStmt.run(idx, b.startLabel, b.endLabel, b.id);
+    } else {
+      const start = cursor;
+      const end = addMinutesToLabel(start, b.durationMinutes);
+      cursor = end;
+      updateStmt.run(idx, start, end, b.id);
+    }
+  });
+
+  db.prepare('UPDATE plans SET available_minutes = ? WHERE id = ? AND user_id = ?').run(
+    Math.max(15, Math.min(480, totalMinutes)),
+    planId,
+    userId
+  );
+
+  return getPlanById(db, planId, userId);
+}
+
+export function shiftPlanToNow(
+  db: DatabaseSync,
+  userId: number,
+  planId: number,
+  startLabel?: string
+): FocusPlan | null {
+  return recalculatePlanTimestamps(db, userId, planId, {
+    fromNow: true,
+    startLabel: startLabel ?? formatClock(new Date()),
+  });
+}
+
+export function reorderPlanBlocks(
+  db: DatabaseSync,
+  userId: number,
+  planId: number,
+  orderedBlockIds: number[],
+  startLabel?: string
+): FocusPlan | null {
+  const plan = getPlanById(db, planId, userId);
+  if (!plan) return null;
+
+  const existingIds = new Set(plan.blocks.map((b) => b.id));
+  if (
+    orderedBlockIds.length !== plan.blocks.length ||
+    !orderedBlockIds.every((id) => existingIds.has(id)) ||
+    new Set(orderedBlockIds).size !== existingIds.size
+  ) {
+    return null;
+  }
+
+  const posStmt = db.prepare('UPDATE blocks SET position = ? WHERE id = ? AND plan_id = ?');
+  orderedBlockIds.forEach((id, idx) => {
+    posStmt.run(idx, id, planId);
+  });
+
+  return recalculatePlanTimestamps(db, userId, planId, {
+    fromNow: false,
+    startLabel: startLabel ?? plan.blocks[0]?.startLabel ?? formatClock(new Date()),
+  });
+}
+
+export function replaceUnfinishedBlocks(
+  db: DatabaseSync,
+  userId: number,
+  planId: number,
+  input: {
+    energy: EnergyLevel;
+    strategyNote: string;
+    blocks: Array<Omit<TimeboxBlock, 'id' | 'planId' | 'position' | 'done' | 'completedMinutes'>>;
+  }
+): FocusPlan | null {
+  const plan = getPlanById(db, planId, userId);
+  if (!plan) return null;
+
+  const doneBlocks = plan.blocks.filter((b) => b.done);
+  db.prepare('DELETE FROM blocks WHERE plan_id = ? AND done = 0').run(planId);
+
+  const posStmt = db.prepare('UPDATE blocks SET position = ? WHERE id = ?');
+  doneBlocks.forEach((b, idx) => posStmt.run(idx, b.id));
+
+  const insertStmt = db.prepare(
+    `INSERT INTO blocks (plan_id, position, title, parent_task, tip, kind, duration_minutes, start_label, end_label, done, completed_minutes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`
+  );
+
+  let nextPos = doneBlocks.length;
+  for (const b of input.blocks) {
+    insertStmt.run(
+      planId,
+      nextPos,
+      b.title,
+      b.parentTask,
+      b.tip,
+      b.kind,
+      b.durationMinutes,
+      b.startLabel,
+      b.endLabel
+    );
+    nextPos += 1;
+  }
+
+  const doneMinutes = doneBlocks.reduce((sum, b) => sum + b.durationMinutes, 0);
+  const newMinutes = input.blocks.reduce((sum, b) => sum + b.durationMinutes, 0);
+  db.prepare('UPDATE plans SET energy = ?, strategy_note = ?, available_minutes = ? WHERE id = ? AND user_id = ?').run(
+    input.energy,
+    input.strategyNote,
+    Math.max(15, Math.min(480, doneMinutes + newMinutes)),
+    planId,
+    userId
+  );
+
+  return getPlanById(db, planId, userId);
+}
+
+export function updatePlanMeta(
+  db: DatabaseSync,
+  userId: number,
+  planId: number,
+  patch: { isPinned?: boolean; title?: string }
+): FocusPlan | null {
+  const plan = getPlanById(db, planId, userId);
+  if (!plan) return null;
+
+  const nextPinned = patch.isPinned !== undefined ? (patch.isPinned ? 1 : 0) : plan.isPinned ? 1 : 0;
+  const nextTitle = patch.title !== undefined && patch.title.trim() ? patch.title.trim() : plan.title;
+
+  db.prepare('UPDATE plans SET is_pinned = ?, title = ? WHERE id = ? AND user_id = ?').run(
+    nextPinned,
+    nextTitle,
+    planId,
+    userId
+  );
+
+  return getPlanById(db, planId, userId);
+}
+
+export function duplicatePlan(
+  db: DatabaseSync,
+  userId: number,
+  planId: number,
+  opts?: { resetDone?: boolean; startLabel?: string; titleSuffix?: string }
+): FocusPlan | null {
+  const source = getPlanById(db, planId, userId);
+  if (!source) return null;
+
+  const suffix = opts?.titleSuffix ?? '';
+  const title = suffix ? `${source.title}${suffix}` : source.title;
+  let cursor = opts?.startLabel ?? formatClock(new Date());
+
+  const blocks = source.blocks.map((b) => {
+    const startLabel = cursor;
+    const endLabel = addMinutesToLabel(startLabel, b.durationMinutes);
+    cursor = endLabel;
+    return {
+      title: b.title,
+      parentTask: b.parentTask,
+      tip: b.tip,
+      kind: b.kind,
+      durationMinutes: b.durationMinutes,
+      startLabel,
+      endLabel,
+    };
+  });
+
+  return savePlan(db, userId, {
+    title,
+    brainDump: source.brainDump,
+    energy: source.energy,
+    availableMinutes: source.availableMinutes,
+    provider: source.provider,
+    strategyNote: source.strategyNote,
+    isPinned: false,
+    blocks,
+  });
+}
+
+export function deletePlan(db: DatabaseSync, userId: number, planId: number): boolean {
+  const res = db.prepare('DELETE FROM plans WHERE id = ? AND user_id = ?').run(planId, userId);
+  return res.changes > 0;
+}
+
 export function updateBlock(
   db: DatabaseSync,
   userId: number,
   blockId: number,
-  patch: { done?: boolean; completedMinutes?: number; title?: string; durationMinutes?: number }
-): TimeboxBlock | null {
+  patch: {
+    done?: boolean;
+    completedMinutes?: number;
+    title?: string;
+    durationMinutes?: number;
+    recalculateFromNow?: boolean;
+    nowLabel?: string;
+  }
+): { block: TimeboxBlock; plan: FocusPlan } | null {
   const existing = db
     .prepare(
       `SELECT b.* FROM blocks b
@@ -352,6 +679,8 @@ export function updateBlock(
       ? Math.max(0, Math.round(patch.completedMinutes))
       : patch.done === true && existing.completed_minutes === 0
       ? nextDuration
+      : patch.done === false
+      ? 0
       : existing.completed_minutes;
   const nextTitle = patch.title !== undefined && patch.title.trim() ? patch.title.trim() : existing.title;
 
@@ -368,8 +697,20 @@ export function updateBlock(
     ).run(userId, today, delta);
   }
 
+  let plan: FocusPlan | null = null;
+  if (patch.recalculateFromNow) {
+    plan = recalculatePlanTimestamps(db, userId, existing.plan_id, {
+      fromNow: true,
+      startLabel: patch.nowLabel ?? formatClock(new Date()),
+    });
+  } else if (patch.durationMinutes !== undefined) {
+    plan = recalculatePlanTimestamps(db, userId, existing.plan_id, { fromNow: false });
+  } else {
+    plan = getPlanById(db, existing.plan_id, userId);
+  }
+
   const updated = db.prepare('SELECT * FROM blocks WHERE id = ?').get(blockId) as unknown as BlockRow;
-  return mapBlock(updated);
+  return { block: mapBlock(updated), plan: plan! };
 }
 
 export function addManualBlock(
@@ -377,7 +718,7 @@ export function addManualBlock(
   userId: number,
   planId: number,
   input: { title: string; durationMinutes: number; kind?: BlockKind }
-): TimeboxBlock | null {
+): { block: TimeboxBlock; plan: FocusPlan } | null {
   const plan = getPlanById(db, planId, userId);
   if (!plan) return null;
 
@@ -386,35 +727,68 @@ export function addManualBlock(
   const startLabel = plan.blocks.length > 0 ? plan.blocks[plan.blocks.length - 1].endLabel : formatClock(new Date());
   const endLabel = addMinutesToLabel(startLabel, durationMinutes);
   const kind: BlockKind = input.kind ?? 'focus';
+  const tip =
+    kind === 'break'
+      ? 'Step away from the screen so your next block stays sharp.'
+      : kind === 'warmup'
+      ? 'Start light—just build easy momentum.'
+      : 'Stay on this single step until the timer finishes.';
 
   const res = db
     .prepare(
       `INSERT INTO blocks (plan_id, position, title, parent_task, tip, kind, duration_minutes, start_label, end_label, done, completed_minutes)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`
     )
-    .run(
-      planId,
-      nextPos,
-      input.title.trim(),
-      input.title.trim(),
-      'Added manually to your current schedule.',
-      kind,
-      durationMinutes,
-      startLabel,
-      endLabel
-    );
+    .run(planId, nextPos, input.title.trim(), input.title.trim(), tip, kind, durationMinutes, startLabel, endLabel);
 
   const row = db.prepare('SELECT * FROM blocks WHERE id = ?').get(Number(res.lastInsertRowid)) as unknown as BlockRow;
-  return mapBlock(row);
+  const updatedPlan = getPlanById(db, planId, userId)!;
+  return { block: mapBlock(row), plan: updatedPlan };
 }
 
-export function deleteBlock(db: DatabaseSync, userId: number, blockId: number): boolean {
-  const res = db
+export function deleteBlock(
+  db: DatabaseSync,
+  userId: number,
+  blockId: number
+): { deleted: boolean; plan: FocusPlan | null } {
+  const existing = db
     .prepare(
-      `DELETE FROM blocks
-       WHERE id = ? AND plan_id IN (SELECT id FROM plans WHERE user_id = ?)`
+      `SELECT b.plan_id FROM blocks b
+       JOIN plans p ON p.id = b.plan_id
+       WHERE b.id = ? AND p.user_id = ?`
     )
-    .run(blockId, userId);
+    .get(blockId, userId) as unknown as { plan_id: number } | undefined;
+  if (!existing) return { deleted: false, plan: null };
+
+  const res = db.prepare('DELETE FROM blocks WHERE id = ?').run(blockId);
+  if (res.changes === 0) return { deleted: false, plan: null };
+
+  const updatedPlan = recalculatePlanTimestamps(db, userId, existing.plan_id, { fromNow: false });
+  return { deleted: true, plan: updatedPlan };
+}
+
+export function listParkedThoughts(db: DatabaseSync, userId: number): ParkedThought[] {
+  const rows = db
+    .prepare('SELECT * FROM parked_thoughts WHERE user_id = ? ORDER BY id DESC LIMIT 30')
+    .all(userId) as unknown as ThoughtRow[];
+  return rows.map(mapThought);
+}
+
+export function addParkedThought(db: DatabaseSync, userId: number, text: string): ParkedThought {
+  const now = new Date().toISOString();
+  const res = db
+    .prepare('INSERT INTO parked_thoughts (user_id, text, created_at) VALUES (?, ?, ?)')
+    .run(userId, text.trim(), now);
+  const row = db
+    .prepare('SELECT * FROM parked_thoughts WHERE id = ?')
+    .get(Number(res.lastInsertRowid)) as unknown as ThoughtRow;
+  return mapThought(row);
+}
+
+export function deleteParkedThought(db: DatabaseSync, userId: number, thoughtId: number): boolean {
+  const res = db
+    .prepare('DELETE FROM parked_thoughts WHERE id = ? AND user_id = ?')
+    .run(thoughtId, userId);
   return res.changes > 0;
 }
 
@@ -482,7 +856,7 @@ export function addMinutesToLabel(label: string, deltaMinutes: number): string {
   const ampm = match[3].toUpperCase();
   if (ampm === 'PM' && hours !== 12) hours += 12;
   if (ampm === 'AM' && hours === 12) hours = 0;
-  const total = (hours * 60 + mins + deltaMinutes) % (24 * 60);
+  const total = ((hours * 60 + mins + deltaMinutes) % (24 * 60) + 24 * 60) % (24 * 60);
   const nextHours24 = Math.floor(total / 60);
   const nextMins = total % 60;
   const nextAmPm = nextHours24 >= 12 ? 'PM' : 'AM';

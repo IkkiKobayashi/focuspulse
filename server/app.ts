@@ -6,6 +6,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   createSessionToken,
   hashPassword,
+  LEGACY_SESSION_COOKIE_NAME,
   readSessionCookie,
   SESSION_COOKIE_NAME,
   SESSION_TTL_MS,
@@ -16,20 +17,36 @@ import {
 } from './auth.js';
 import {
   addManualBlock,
+  addParkedThought,
   createDatabase,
   createUser,
   deleteBlock,
+  deleteParkedThought,
+  deletePlan,
+  duplicatePlan,
   findUserById,
   findUserByUsername,
   getLatestPlan,
   getPlanById,
   getStreakSummary,
+  getUserPreferences,
+  listParkedThoughts,
   listRecentPlans,
+  reorderPlanBlocks,
+  replaceUnfinishedBlocks,
   savePlan,
+  shiftPlanToNow,
   updateBlock,
+  updatePlanMeta,
+  updateUserPreferences,
 } from './db.js';
-import { generateEnergyPlan } from './planner.js';
-import type { AuthUser, BlockKind, EnergyLevel } from './types.js';
+import {
+  buildTemplateBlocks,
+  generateEnergyPlan,
+  repaceRemainingBlocks,
+  STARTER_TEMPLATES,
+} from './planner.js';
+import type { AuthUser, BlockKind, EnergyLevel, ThemeId } from './types.js';
 
 interface AuthedRequest extends Request {
   user?: AuthUser;
@@ -71,6 +88,7 @@ export function createApp(dbPath?: string): { app: Express; db: DatabaseSync } {
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
+      app: 'Pace',
       aiMode: process.env.GEMINI_API_KEY
         ? 'gemini'
         : process.env.OPENAI_API_KEY
@@ -138,25 +156,47 @@ export function createApp(dbPath?: string): { app: Express; db: DatabaseSync } {
       return;
     }
 
-    const user: AuthUser = { id: record.id, username: record.username };
+    const user: AuthUser = {
+      id: record.id,
+      username: record.username,
+      preferences: getUserPreferences(db, record.id),
+    };
     setSessionCookie(res, user);
     res.json({ user });
   });
 
   app.post('/api/auth/logout', (_req, res) => {
     res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+    res.clearCookie(LEGACY_SESSION_COOKIE_NAME, { path: '/' });
     res.json({ ok: true });
+  });
+
+  app.patch('/api/user/preferences', requireAuth, (req: AuthedRequest, res) => {
+    const body = req.body as { theme?: unknown; reduceEffects?: unknown; soundEnabled?: unknown };
+    const theme: ThemeId | undefined =
+      body.theme === 'mint' || body.theme === 'peach' || body.theme === 'sky' ? body.theme : undefined;
+    const preferences = updateUserPreferences(db, req.user!.id, {
+      theme,
+      reduceEffects: typeof body.reduceEffects === 'boolean' ? body.reduceEffects : undefined,
+      soundEnabled: typeof body.soundEnabled === 'boolean' ? body.soundEnabled : undefined,
+    });
+    res.json({ preferences });
+  });
+
+  app.get('/api/templates', requireAuth, (_req, res) => {
+    res.json({ templates: STARTER_TEMPLATES });
   });
 
   app.get('/api/plans/today', requireAuth, (req: AuthedRequest, res) => {
     const userId = req.user!.id;
     const plan = getLatestPlan(db, userId);
     const streak = getStreakSummary(db, userId);
-    res.json({ plan, streak });
+    const thoughts = listParkedThoughts(db, userId);
+    res.json({ plan, streak, thoughts });
   });
 
   app.get('/api/plans', requireAuth, (req: AuthedRequest, res) => {
-    const plans = listRecentPlans(db, req.user!.id, 8);
+    const plans = listRecentPlans(db, req.user!.id, 20);
     res.json({ plans });
   });
 
@@ -217,6 +257,157 @@ export function createApp(dbPath?: string): { app: Express; db: DatabaseSync } {
     res.status(201).json({ plan, streak: getStreakSummary(db, userId) });
   });
 
+  app.post('/api/plans/template', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.user!.id;
+    const body = req.body as { templateId?: unknown; startLabel?: unknown };
+    const templateId = typeof body.templateId === 'string' ? body.templateId : '';
+    const template = STARTER_TEMPLATES.find((t) => t.id === templateId);
+    if (!template) {
+      res.status(404).json({ error: 'Template not found.' });
+      return;
+    }
+
+    const startLabel = typeof body.startLabel === 'string' ? body.startLabel : undefined;
+    const blocks = buildTemplateBlocks(template, startLabel);
+    const plan = savePlan(db, userId, {
+      title: template.title,
+      brainDump: template.brainDump,
+      energy: template.energy,
+      availableMinutes: template.availableMinutes,
+      provider: 'local',
+      strategyNote: template.strategyNote,
+      blocks,
+    });
+
+    res.status(201).json({ plan, streak: getStreakSummary(db, userId) });
+  });
+
+  app.patch('/api/plans/:id', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.user!.id;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: 'Invalid plan id' });
+      return;
+    }
+    const body = req.body as { isPinned?: unknown; title?: unknown };
+    const plan = updatePlanMeta(db, userId, id, {
+      isPinned: typeof body.isPinned === 'boolean' ? body.isPinned : undefined,
+      title: typeof body.title === 'string' ? body.title : undefined,
+    });
+    if (!plan) {
+      res.status(404).json({ error: 'Plan not found' });
+      return;
+    }
+    res.json({ plan });
+  });
+
+  app.post('/api/plans/:id/duplicate', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.user!.id;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: 'Invalid plan id' });
+      return;
+    }
+    const body = req.body as { useToday?: unknown; startLabel?: unknown };
+    const useToday = Boolean(body.useToday);
+    const startLabel = typeof body.startLabel === 'string' ? body.startLabel : undefined;
+    const plan = duplicatePlan(db, userId, id, {
+      resetDone: true,
+      startLabel,
+      titleSuffix: useToday ? '' : ' (copy)',
+    });
+    if (!plan) {
+      res.status(404).json({ error: 'Plan not found' });
+      return;
+    }
+    res.status(201).json({ plan, streak: getStreakSummary(db, userId) });
+  });
+
+  app.delete('/api/plans/:id', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.user!.id;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: 'Invalid plan id' });
+      return;
+    }
+    const deleted = deletePlan(db, userId, id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Plan not found' });
+      return;
+    }
+    res.json({ ok: true, streak: getStreakSummary(db, userId) });
+  });
+
+  app.post('/api/plans/:id/reorder', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.user!.id;
+    const id = Number(req.params.id);
+    const body = req.body as { blockIds?: unknown; startLabel?: unknown };
+    if (!Number.isFinite(id) || !Array.isArray(body.blockIds)) {
+      res.status(400).json({ error: 'Provide an ordered list of blockIds.' });
+      return;
+    }
+    const orderedIds = body.blockIds.map((v) => Number(v));
+    if (!orderedIds.every((n) => Number.isFinite(n))) {
+      res.status(400).json({ error: 'Invalid block id in reorder list.' });
+      return;
+    }
+    const startLabel = typeof body.startLabel === 'string' ? body.startLabel : undefined;
+    const plan = reorderPlanBlocks(db, userId, id, orderedIds, startLabel);
+    if (!plan) {
+      res.status(400).json({ error: 'Could not reorder blocks for this plan.' });
+      return;
+    }
+    res.json({ plan, streak: getStreakSummary(db, userId) });
+  });
+
+  app.post('/api/plans/:id/shift-now', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.user!.id;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: 'Invalid plan id' });
+      return;
+    }
+    const body = req.body as { startLabel?: unknown };
+    const startLabel = typeof body.startLabel === 'string' ? body.startLabel : undefined;
+    const plan = shiftPlanToNow(db, userId, id, startLabel);
+    if (!plan) {
+      res.status(404).json({ error: 'Plan not found' });
+      return;
+    }
+    res.json({ plan, streak: getStreakSummary(db, userId) });
+  });
+
+  app.post('/api/plans/:id/repace', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.user!.id;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: 'Invalid plan id' });
+      return;
+    }
+    const body = req.body as { energy?: unknown; startLabel?: unknown };
+    const targetEnergy: EnergyLevel =
+      body.energy === 'low' || body.energy === 'high' ? body.energy : 'medium';
+    const existing = getPlanById(db, id, userId);
+    if (!existing) {
+      res.status(404).json({ error: 'Plan not found' });
+      return;
+    }
+    const unfinished = existing.blocks.filter((b) => !b.done);
+    if (unfinished.length === 0) {
+      res.status(400).json({ error: 'All blocks in this plan are already completed.' });
+      return;
+    }
+
+    const startLabel = typeof body.startLabel === 'string' ? body.startLabel : undefined;
+    const repaced = repaceRemainingBlocks(unfinished, targetEnergy, startLabel);
+    const plan = replaceUnfinishedBlocks(db, userId, id, {
+      energy: targetEnergy,
+      strategyNote: repaced.strategyNote,
+      blocks: repaced.blocks,
+    });
+    res.json({ plan, streak: getStreakSummary(db, userId) });
+  });
+
   app.patch('/api/blocks/:id', requireAuth, (req: AuthedRequest, res) => {
     const userId = req.user!.id;
     const id = Number(req.params.id);
@@ -229,6 +420,8 @@ export function createApp(dbPath?: string): { app: Express; db: DatabaseSync } {
       completedMinutes?: unknown;
       title?: unknown;
       durationMinutes?: unknown;
+      recalculateFromNow?: unknown;
+      nowLabel?: unknown;
     };
     const updated = updateBlock(db, userId, id, {
       done: typeof body.done === 'boolean' ? body.done : undefined,
@@ -237,13 +430,16 @@ export function createApp(dbPath?: string): { app: Express; db: DatabaseSync } {
       title: typeof body.title === 'string' ? body.title : undefined,
       durationMinutes:
         typeof body.durationMinutes === 'number' ? body.durationMinutes : undefined,
+      recalculateFromNow:
+        typeof body.recalculateFromNow === 'boolean' ? body.recalculateFromNow : undefined,
+      nowLabel: typeof body.nowLabel === 'string' ? body.nowLabel : undefined,
     });
 
     if (!updated) {
       res.status(404).json({ error: 'Block not found' });
       return;
     }
-    res.json({ block: updated, streak: getStreakSummary(db, userId) });
+    res.json({ block: updated.block, plan: updated.plan, streak: getStreakSummary(db, userId) });
   });
 
   app.post('/api/plans/:id/blocks', requireAuth, (req: AuthedRequest, res) => {
@@ -262,12 +458,12 @@ export function createApp(dbPath?: string): { app: Express; db: DatabaseSync } {
     const kind: BlockKind =
       body.kind === 'warmup' || body.kind === 'break' ? body.kind : 'focus';
 
-    const block = addManualBlock(db, userId, planId, { title, durationMinutes, kind });
-    if (!block) {
+    const added = addManualBlock(db, userId, planId, { title, durationMinutes, kind });
+    if (!added) {
       res.status(404).json({ error: 'Plan not found' });
       return;
     }
-    res.status(201).json({ block, streak: getStreakSummary(db, userId) });
+    res.status(201).json({ block: added.block, plan: added.plan, streak: getStreakSummary(db, userId) });
   });
 
   app.delete('/api/blocks/:id', requireAuth, (req: AuthedRequest, res) => {
@@ -277,12 +473,41 @@ export function createApp(dbPath?: string): { app: Express; db: DatabaseSync } {
       res.status(400).json({ error: 'Invalid block id' });
       return;
     }
-    const deleted = deleteBlock(db, userId, id);
-    if (!deleted) {
+    const result = deleteBlock(db, userId, id);
+    if (!result.deleted) {
       res.status(404).json({ error: 'Block not found' });
       return;
     }
-    res.json({ ok: true, streak: getStreakSummary(db, userId) });
+    res.json({ ok: true, plan: result.plan, streak: getStreakSummary(db, userId) });
+  });
+
+  app.get('/api/thoughts', requireAuth, (req: AuthedRequest, res) => {
+    res.json({ thoughts: listParkedThoughts(db, req.user!.id) });
+  });
+
+  app.post('/api/thoughts', requireAuth, (req: AuthedRequest, res) => {
+    const body = req.body as { text?: unknown };
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (text.length < 2 || text.length > 200) {
+      res.status(400).json({ error: 'Enter a short thought between 2 and 200 characters.' });
+      return;
+    }
+    const thought = addParkedThought(db, req.user!.id, text);
+    res.status(201).json({ thought });
+  });
+
+  app.delete('/api/thoughts/:id', requireAuth, (req: AuthedRequest, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: 'Invalid thought id' });
+      return;
+    }
+    const deleted = deleteParkedThought(db, req.user!.id, id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Thought not found' });
+      return;
+    }
+    res.json({ ok: true });
   });
 
   const distDir = path.join(process.cwd(), 'dist');

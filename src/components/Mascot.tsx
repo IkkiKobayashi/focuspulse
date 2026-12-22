@@ -1,17 +1,24 @@
 import React from 'react';
+import type { EnergyLevel } from '../types';
 
-interface DeskBuddyProps {
-  mood?: 'calm' | 'focused' | 'cheer';
+export type BuddyMood = 'low' | 'medium' | 'high' | 'focused' | 'celebrate';
+
+interface PaceBuddyProps {
+  mood?: BuddyMood;
   size?: number;
   className?: string;
 }
 
+export function moodFromEnergy(energy: EnergyLevel): BuddyMood {
+  return energy;
+}
+
 /**
- * Original SVG desk-buddy character wearing headphones and a teal cap,
- * drawn specifically for FocusPulse.
+ * Original reactive SVG companion for Pace.
+ * Uses CSS variables (--chibi-*) so it automatically adapts to Mint, Sunset Peach, and Soft Sky themes.
  */
-export const DeskBuddy: React.FC<DeskBuddyProps> = ({
-  mood = 'calm',
+export const PaceBuddy: React.FC<PaceBuddyProps> = ({
+  mood = 'medium',
   size = 86,
   className = '',
 }) => {
@@ -25,114 +32,192 @@ export const DeskBuddy: React.FC<DeskBuddyProps> = ({
       className={className}
       aria-hidden="true"
     >
+      {/* Celebrate sparkles */}
+      {mood === 'celebrate' && (
+        <g fill="var(--accent)">
+          <path d="M18 28L20.5 34L26.5 36.5L20.5 39L18 45L15.5 39L9.5 36.5L15.5 34L18 28Z" />
+          <path d="M102 22L104 27L109 29L104 31L102 36L100 31L95 29L100 27L102 22Z" fill="#F59E0B" />
+          <circle cx="96" cy="44" r="3" fill="#15803D" />
+          <circle cx="24" cy="52" r="2.6" fill="#F59E0B" />
+        </g>
+      )}
+
+      {/* High energy spark */}
+      {mood === 'high' && (
+        <g>
+          <path d="M98 20L91 34H99L94 46L107 30H99L104 20H98Z" fill="#F59E0B" />
+        </g>
+      )}
+
       {/* Headphone arc */}
       <path
         d="M28 56C28 34 42 20 60 20C78 20 92 34 92 56"
-        stroke="#0F766E"
+        stroke="var(--chibi-stroke)"
         strokeWidth="7"
         strokeLinecap="round"
       />
-      {/* Left & right ear cups */}
-      <rect x="17" y="47" width="14" height="24" rx="7" fill="#134E4A" />
-      <rect x="89" y="47" width="14" height="24" rx="7" fill="#134E4A" />
-      <rect x="20" y="51" width="5" height="16" rx="2.5" fill="#5EEAD4" />
-      <rect x="95" y="51" width="5" height="16" rx="2.5" fill="#5EEAD4" />
+      {/* Ear cups */}
+      <rect x="17" y="47" width="14" height="24" rx="7" fill="var(--chibi-cup)" />
+      <rect x="89" y="47" width="14" height="24" rx="7" fill="var(--chibi-cup)" />
+      <rect x="20" y="51" width="5" height="16" rx="2.5" fill="var(--chibi-glow)" />
+      <rect x="95" y="51" width="5" height="16" rx="2.5" fill="var(--chibi-glow)" />
 
       {/* Body */}
-      <ellipse cx="60" cy="70" rx="34" ry="34" fill="#F0FDFA" stroke="#0F766E" strokeWidth="3.5" />
-      {/* Soft cheek glow */}
-      <ellipse cx="40" cy="72" rx="5.5" ry="3.5" fill="#99F6E4" />
-      <ellipse cx="80" cy="72" rx="5.5" ry="3.5" fill="#99F6E4" />
+      <ellipse
+        cx="60"
+        cy="71"
+        rx="34"
+        ry="33"
+        fill="var(--chibi-shell)"
+        stroke="var(--chibi-stroke)"
+        strokeWidth="3.5"
+      />
 
-      {/* Cap / leaf sprout accent */}
+      {/* Soft cheeks */}
+      <ellipse
+        cx="40"
+        cy="73"
+        rx={mood === 'celebrate' || mood === 'low' ? 6.5 : 5.5}
+        ry="3.6"
+        fill={mood === 'celebrate' ? '#FDA4AF' : 'var(--chibi-cheek)'}
+        opacity={mood === 'focused' ? 0.7 : 0.95}
+      />
+      <ellipse
+        cx="80"
+        cy="73"
+        rx={mood === 'celebrate' || mood === 'low' ? 6.5 : 5.5}
+        ry="3.6"
+        fill={mood === 'celebrate' ? '#FDA4AF' : 'var(--chibi-cheek)'}
+        opacity={mood === 'focused' ? 0.7 : 0.95}
+      />
+
+      {/* Sprout / leaf accent */}
       <path
         d="M60 24C60 15 69 10 75 14C73 22 66 25 60 24Z"
-        fill="#14B8A6"
-        stroke="#0F766E"
+        fill="var(--chibi-glow)"
+        stroke="var(--chibi-stroke)"
         strokeWidth="2.5"
       />
 
-      {/* Eyes */}
-      {mood === 'cheer' ? (
+      {/* Eyes by mood */}
+      {mood === 'celebrate' ? (
         <>
-          <path d="M42 62C44 58 49 58 51 62" stroke="#152524" strokeWidth="3.5" strokeLinecap="round" />
-          <path d="M69 62C71 58 76 58 78 62" stroke="#152524" strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M41 64C43.5 57.5 49.5 57.5 52 64" stroke="var(--ink)" strokeWidth="3.6" strokeLinecap="round" />
+          <path d="M68 64C70.5 57.5 76.5 57.5 79 64" stroke="var(--ink)" strokeWidth="3.6" strokeLinecap="round" />
+        </>
+      ) : mood === 'low' ? (
+        /* Cozy, rested half-closed eyes */
+        <>
+          <path d="M41 63C44 66 50 66 53 63" stroke="var(--ink)" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M67 63C70 66 76 66 79 63" stroke="var(--ink)" strokeWidth="3.2" strokeLinecap="round" />
+          <text x="90" y="34" fontSize="11" fontWeight="800" fill="var(--muted)" fontFamily="Nunito, sans-serif">
+            z
+          </text>
+          <text x="98" y="25" fontSize="13" fontWeight="800" fill="var(--accent)" fontFamily="Nunito, sans-serif">
+            z
+          </text>
+        </>
+      ) : mood === 'high' ? (
+        /* Locked-in energetic eyes & brows */
+        <>
+          <path d="M40 53L52 57" stroke="var(--ink)" strokeWidth="3" strokeLinecap="round" />
+          <path d="M80 53L68 57" stroke="var(--ink)" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="47" cy="63" r="4.3" fill="var(--ink)" />
+          <circle cx="73" cy="63" r="4.3" fill="var(--ink)" />
+          <circle cx="48.5" cy="61.5" r="1.6" fill="#FFFFFF" />
+          <circle cx="74.5" cy="61.5" r="1.6" fill="#FFFFFF" />
         </>
       ) : mood === 'focused' ? (
+        /* Intent timer-ticking eyes */
         <>
-          <circle cx="47" cy="62" r="4" fill="#152524" />
-          <circle cx="73" cy="62" r="4" fill="#152524" />
-          <path d="M41 55L51 57" stroke="#152524" strokeWidth="2.8" strokeLinecap="round" />
-          <path d="M79 55L69 57" stroke="#152524" strokeWidth="2.8" strokeLinecap="round" />
+          <path d="M41 56L52 58" stroke="var(--ink)" strokeWidth="2.8" strokeLinecap="round" />
+          <path d="M79 56L68 58" stroke="var(--ink)" strokeWidth="2.8" strokeLinecap="round" />
+          <rect x="43" y="60" width="8" height="6" rx="3" fill="var(--ink)" />
+          <rect x="69" y="60" width="8" height="6" rx="3" fill="var(--ink)" />
+          <circle cx="48" cy="61.8" r="1.2" fill="#FFFFFF" />
+          <circle cx="74" cy="61.8" r="1.2" fill="#FFFFFF" />
         </>
       ) : (
+        /* Cheerful medium default */
         <>
-          <circle cx="47" cy="62" r="4.2" fill="#152524" />
-          <circle cx="73" cy="62" r="4.2" fill="#152524" />
-          <circle cx="48.5" cy="60.5" r="1.4" fill="#FFFFFF" />
-          <circle cx="74.5" cy="60.5" r="1.4" fill="#FFFFFF" />
+          <circle cx="47" cy="62" r="4.4" fill="var(--ink)" />
+          <circle cx="73" cy="62" r="4.4" fill="var(--ink)" />
+          <circle cx="48.6" cy="60.4" r="1.6" fill="#FFFFFF" />
+          <circle cx="74.6" cy="60.4" r="1.6" fill="#FFFFFF" />
         </>
       )}
 
-      {/* Mouth */}
-      {mood === 'focused' ? (
-        <path d="M55 74H65" stroke="#152524" strokeWidth="3" strokeLinecap="round" />
-      ) : (
+      {/* Mouth by mood */}
+      {mood === 'celebrate' ? (
         <path
-          d="M52 72C55 77 65 77 68 72"
-          stroke="#152524"
-          strokeWidth="3.2"
-          strokeLinecap="round"
+          d="M50 72C53 82 67 82 70 72Z"
+          fill="#FB7185"
+          stroke="var(--ink)"
+          strokeWidth="2.6"
+          strokeLinejoin="round"
         />
+      ) : mood === 'focused' ? (
+        <path d="M55 75H65" stroke="var(--ink)" strokeWidth="3" strokeLinecap="round" />
+      ) : mood === 'low' ? (
+        <path d="M55 74C57 76.5 63 76.5 65 74" stroke="var(--ink)" strokeWidth="2.8" strokeLinecap="round" />
+      ) : mood === 'high' ? (
+        <path d="M51 73C56 79 65 79 70 72" stroke="var(--ink)" strokeWidth="3.2" strokeLinecap="round" />
+      ) : (
+        <path d="M52 72C55 78 65 78 68 72" stroke="var(--ink)" strokeWidth="3.2" strokeLinecap="round" />
       )}
 
-      {/* Tiny warm mug held on side */}
-      <rect x="81" y="79" width="16" height="15" rx="4" fill="#FFFFFF" stroke="#0F766E" strokeWidth="2.5" />
-      <path d="M97 83C101 83 101 90 97 90" stroke="#0F766E" strokeWidth="2.5" strokeLinecap="round" />
-      <path d="M86 73C86 70 88 70 88 68" stroke="#14B8A6" strokeWidth="2" strokeLinecap="round" />
-      <path d="M91 74C91 71 93 71 93 69" stroke="#14B8A6" strokeWidth="2" strokeLinecap="round" />
+      {/* Cozy warm mug */}
+      <rect x="81" y="79" width="16" height="15" rx="4" fill="#FFFFFF" stroke="var(--chibi-stroke)" strokeWidth="2.5" />
+      <path d="M97 83C101 83 101 90 97 90" stroke="var(--chibi-stroke)" strokeWidth="2.5" strokeLinecap="round" />
+      {(mood === 'low' || mood === 'medium') && (
+        <>
+          <path d="M86 73C86 70 88 70 88 68" stroke="var(--chibi-stroke)" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
+          <path d="M91 74C91 71 93 71 93 69" stroke="var(--chibi-stroke)" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
+        </>
+      )}
     </svg>
   );
 };
 
+export const DeskBuddy = PaceBuddy;
+
 /**
- * Illustrated study desk scene used softly behind glass panels.
+ * Pastel light pools + soft edge-peeking Pace companions behind frosted glass.
  */
-export const DeskBackdropArt: React.FC = () => (
+export const DeskBackdropArt: React.FC<{ companionMood?: BuddyMood }> = ({ companionMood = 'medium' }) => (
   <div className="pointer-events-none fixed inset-0 overflow-hidden select-none" aria-hidden="true">
-    {/* Soft sky & mint pools */}
     <div
-      className="absolute -top-24 -left-20 h-96 w-96 rounded-full opacity-60 blur-3xl"
-      style={{ background: '#A7E6DB' }}
+      className="absolute -top-24 -left-20 h-[26rem] w-[26rem] rounded-full opacity-65 blur-3xl"
+      style={{ background: 'var(--pool-1)' }}
     />
     <div
-      className="absolute top-1/4 -right-20 h-80 w-80 rounded-full opacity-55 blur-3xl"
-      style={{ background: '#BDE0F5' }}
+      className="absolute top-1/4 -right-24 h-[22rem] w-[22rem] rounded-full opacity-60 blur-3xl"
+      style={{ background: 'var(--pool-2)' }}
     />
     <div
-      className="absolute -bottom-24 left-1/3 h-80 w-80 rounded-full opacity-55 blur-3xl"
-      style={{ background: '#C6EED8' }}
+      className="absolute -bottom-24 left-1/3 h-[22rem] w-[22rem] rounded-full opacity-60 blur-3xl"
+      style={{ background: 'var(--pool-3)' }}
     />
 
-    {/* Subtle faded buddy behind the glass on the bottom-left */}
-    <div className="absolute bottom-24 left-10 hidden md:block opacity-20" style={{ transform: 'rotate(-14deg)' }}>
-      <DeskBuddy mood="calm" size={110} />
+    <div
+      className="absolute bottom-24 left-8 hidden md:block opacity-20"
+      style={{ transform: 'rotate(-14deg)' }}
+    >
+      <PaceBuddy mood={companionMood} size={112} />
     </div>
 
-    {/* Edge-peeking buddy on the right */}
     <div
-      className="mascot-bob absolute top-32 -right-5 hidden lg:block opacity-90"
+      className="mascot-bob absolute top-28 -right-5 hidden lg:block opacity-90"
       style={{ '--tilt': '-12deg' } as React.CSSProperties}
     >
-      <DeskBuddy mood="cheer" size={94} />
+      <PaceBuddy mood="celebrate" size={90} />
     </div>
 
-    {/* Second edge-peeking buddy lower right */}
     <div
       className="mascot-bob absolute bottom-12 -right-4 hidden xl:block opacity-85"
       style={{ '--tilt': '10deg', animationDelay: '0.7s' } as React.CSSProperties}
     >
-      <DeskBuddy mood="focused" size={88} />
+      <PaceBuddy mood="focused" size={84} />
     </div>
   </div>
 );

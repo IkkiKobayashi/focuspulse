@@ -2,9 +2,18 @@ export type EnergyLevel = 'low' | 'medium' | 'high';
 
 export type BlockKind = 'warmup' | 'focus' | 'break';
 
+export type ThemeId = 'mint' | 'peach' | 'sky';
+
+export interface UserPreferences {
+  theme: ThemeId;
+  reduceEffects: boolean;
+  soundEnabled: boolean;
+}
+
 export interface AuthUser {
   id: number;
   username: string;
+  preferences?: UserPreferences;
 }
 
 export interface TimeboxBlock {
@@ -31,8 +40,33 @@ export interface FocusPlan {
   availableMinutes: number;
   provider: 'gemini' | 'openai' | 'local';
   strategyNote: string;
+  isPinned: boolean;
   createdAt: string;
   blocks: TimeboxBlock[];
+}
+
+export interface ParkedThought {
+  id: number;
+  userId: number;
+  text: string;
+  createdAt: string;
+}
+
+export interface StarterTemplate {
+  id: string;
+  title: string;
+  subtitle: string;
+  energy: EnergyLevel;
+  availableMinutes: number;
+  brainDump: string;
+  strategyNote: string;
+  blocks: Array<{
+    title: string;
+    parentTask: string;
+    tip: string;
+    kind: BlockKind;
+    durationMinutes: number;
+  }>;
 }
 
 export interface DayDot {

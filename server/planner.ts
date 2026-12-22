@@ -1,5 +1,5 @@
 import { addMinutesToLabel, formatClock } from './db.js';
-import type { BlockKind, EnergyLevel } from './types.js';
+import type { BlockKind, EnergyLevel, StarterTemplate, TimeboxBlock } from './types.js';
 
 export interface PlannedBlockDraft {
   title: string;
@@ -29,6 +29,161 @@ interface RawAiPlan {
     durationMinutes?: number;
   }>;
 }
+
+export const STARTER_TEMPLATES: StarterTemplate[] = [
+  {
+    id: 'gentle-reset',
+    title: 'Gentle Reset',
+    subtitle: 'Easy 45-minute ramp when energy feels low',
+    energy: 'low',
+    availableMinutes: 45,
+    brainDump: 'Clear desk & pick one tiny win, work on easiest piece, stretch & drink water, wrap up & jot next step',
+    strategyNote: 'Gentle pacing: starts with a 10m tidy win and short 15m sprints with a screen-free breather.',
+    blocks: [
+      {
+        title: 'Clear desk & pick one tiny win',
+        parentTask: 'Reset space',
+        tip: 'Close extra tabs and choose just one simple task to start.',
+        kind: 'warmup',
+        durationMinutes: 10,
+      },
+      {
+        title: 'Work through the easiest piece',
+        parentTask: 'Easy win',
+        tip: 'Aim for progress, not perfection. Stop when the ring chimes.',
+        kind: 'focus',
+        durationMinutes: 15,
+      },
+      {
+        title: 'Stand up, stretch & drink water',
+        parentTask: 'Recovery break',
+        tip: 'Look away from the screen and relax your shoulders.',
+        kind: 'break',
+        durationMinutes: 5,
+      },
+      {
+        title: 'Wrap up & jot your next step',
+        parentTask: 'Clean wrap-up',
+        tip: 'Write down where you left off so restarting later feels easy.',
+        kind: 'focus',
+        durationMinutes: 15,
+      },
+    ],
+  },
+  {
+    id: 'steady-study',
+    title: 'Steady Study',
+    subtitle: 'Balanced 90-minute session with a built-in breather',
+    energy: 'medium',
+    availableMinutes: 90,
+    brainDump: 'Skim notes & set target, core study sprint, eyes off screen break, practice problems, review takeaways',
+    strategyNote: 'Steady pacing: opens with a 15m warm-up, pairs two 25m focus sprints with a 5m break, and finishes with a review.',
+    blocks: [
+      {
+        title: 'Skim notes & set 1 clear target',
+        parentTask: 'Warm-up prep',
+        tip: 'Pick the single concept or deliverable that matters most today.',
+        kind: 'warmup',
+        durationMinutes: 15,
+      },
+      {
+        title: 'Core study or build sprint',
+        parentTask: 'Main focus',
+        tip: 'Keep notifications muted until the timer hits zero.',
+        kind: 'focus',
+        durationMinutes: 25,
+      },
+      {
+        title: 'Eyes off screen & stretch',
+        parentTask: 'Recovery break',
+        tip: 'Grab water and step back from your desk for a few minutes.',
+        kind: 'break',
+        durationMinutes: 5,
+      },
+      {
+        title: 'Practice problems or second sprint',
+        parentTask: 'Active practice',
+        tip: 'Test what you learned without checking the answer right away.',
+        kind: 'focus',
+        durationMinutes: 25,
+      },
+      {
+        title: 'Review & summarize key takeaways',
+        parentTask: 'Wrap-up review',
+        tip: 'Capture 3 short bullet points you want to remember tomorrow.',
+        kind: 'focus',
+        durationMinutes: 20,
+      },
+    ],
+  },
+  {
+    id: 'deep-build',
+    title: 'Deep Build',
+    subtitle: 'Full 3-hour sprint cadence with recovery breaks',
+    energy: 'high',
+    availableMinutes: 180,
+    brainDump: 'Tackle hardest problem, core implementation, walk break, deep feature build, stretch break, edge cases, test & refine, wrap-up notes',
+    strategyNote: 'High-energy cadence: front-loads your hardest build work in focused blocks spaced by two 10m recovery breaks.',
+    blocks: [
+      {
+        title: 'Tackle the hardest problem first',
+        parentTask: 'Heavy lift',
+        tip: 'Use peak energy on the trickiest decision before switching tabs.',
+        kind: 'focus',
+        durationMinutes: 25,
+      },
+      {
+        title: 'Core implementation sprint',
+        parentTask: 'Core build',
+        tip: 'Build the main working path cleanly before polishing details.',
+        kind: 'focus',
+        durationMinutes: 25,
+      },
+      {
+        title: 'Walk & refill water',
+        parentTask: 'Recovery break',
+        tip: 'Reset your posture and eyes before the next deep round.',
+        kind: 'break',
+        durationMinutes: 10,
+      },
+      {
+        title: 'Deep feature build',
+        parentTask: 'Feature work',
+        tip: 'Stay locked onto one milestone and park distracting thoughts.',
+        kind: 'focus',
+        durationMinutes: 30,
+      },
+      {
+        title: 'Shoulder stretch & screen rest',
+        parentTask: 'Recovery break',
+        tip: 'Rest your hands and stare at something across the room.',
+        kind: 'break',
+        durationMinutes: 10,
+      },
+      {
+        title: 'Edge cases & integration',
+        parentTask: 'Integration',
+        tip: 'Handle error states, empty states, and tricky inputs.',
+        kind: 'focus',
+        durationMinutes: 30,
+      },
+      {
+        title: 'Test & refine details',
+        parentTask: 'Verification',
+        tip: 'Run checks and verify every user path end to end.',
+        kind: 'focus',
+        durationMinutes: 25,
+      },
+      {
+        title: 'Clean wrap-up & commit notes',
+        parentTask: 'Wrap-up',
+        tip: 'Summarize what shipped and note anything queued for next time.',
+        kind: 'focus',
+        durationMinutes: 25,
+      },
+    ],
+  },
+];
 
 const QUICK_WIN_VERBS = ['reply', 'email', 'message', 'text', 'call', 'clean', 'tidy', 'organize', 'check', 'submit', 'pay', 'stretch', 'water', 'hydrate'];
 const BREAK_WORDS = ['stretch', 'hydrate', 'walk', 'breathe', 'coffee', 'snack', 'merienda', 'break', 'take a rest', 'rest eyes', 'rest up'];
@@ -76,7 +231,6 @@ function makeMicroSteps(task: string, energy: EnergyLevel): Array<{ title: strin
     ];
   }
 
-  // Deep tasks split into 2 concrete micro-steps so nothing feels overwhelming
   if (energy === 'low') {
     return [
       {
@@ -127,6 +281,143 @@ function makeMicroSteps(task: string, energy: EnergyLevel): Array<{ title: strin
   ];
 }
 
+function attachTimestamps(
+  items: Array<{ title: string; parentTask: string; tip: string; kind: BlockKind; durationMinutes: number }>,
+  startLabel: string
+): PlannedBlockDraft[] {
+  let cursor = startLabel;
+  return items.map((item) => {
+    const s = cursor;
+    const e = addMinutesToLabel(s, item.durationMinutes);
+    cursor = e;
+    return {
+      ...item,
+      startLabel: s,
+      endLabel: e,
+    };
+  });
+}
+
+export function buildTemplateBlocks(
+  template: StarterTemplate,
+  startLabel?: string
+): PlannedBlockDraft[] {
+  return attachTimestamps(template.blocks, startLabel ?? formatClock(new Date()));
+}
+
+export function repaceRemainingBlocks(
+  unfinishedBlocks: Array<Pick<TimeboxBlock, 'title' | 'parentTask' | 'tip' | 'kind' | 'durationMinutes'>>,
+  targetEnergy: EnergyLevel,
+  startLabel?: string
+): { blocks: PlannedBlockDraft[]; strategyNote: string } {
+  const drafts: Array<{ title: string; parentTask: string; tip: string; kind: BlockKind; durationMinutes: number }> = [];
+  const cap = targetEnergy === 'low' ? 15 : targetEnergy === 'medium' ? 25 : 30;
+  const breakEvery = targetEnergy === 'low' ? 30 : targetEnergy === 'medium' ? 45 : 50;
+  let workSinceBreak = 0;
+
+  for (const b of unfinishedBlocks) {
+    if (b.kind === 'break') {
+      drafts.push({
+        title: b.title,
+        parentTask: b.parentTask,
+        tip: b.tip,
+        kind: 'break',
+        durationMinutes: Math.max(5, Math.min(10, b.durationMinutes)),
+      });
+      workSinceBreak = 0;
+      continue;
+    }
+
+    if (b.durationMinutes > cap) {
+      let remaining = b.durationMinutes;
+      let part = 1;
+      const totalParts = Math.ceil(remaining / cap);
+      while (remaining > 0) {
+        const chunk = remaining <= cap ? remaining : remaining - cap < 10 ? Math.ceil(remaining / 2) : cap;
+        const kind: BlockKind =
+          targetEnergy === 'low' && part === 1
+            ? 'warmup'
+            : targetEnergy === 'high'
+            ? 'focus'
+            : b.kind;
+        drafts.push({
+          title: totalParts > 1 ? `${b.title} (part ${part})` : b.title,
+          parentTask: b.parentTask,
+          tip:
+            targetEnergy === 'low'
+              ? 'Smaller gentle slice—stop right when the chime sounds.'
+              : targetEnergy === 'high'
+              ? 'High-energy sprint—push hard while your focus is crisp.'
+              : b.tip,
+          kind,
+          durationMinutes: Math.max(5, chunk),
+        });
+        workSinceBreak += chunk;
+        remaining -= chunk;
+        part += 1;
+
+        if (workSinceBreak >= breakEvery && remaining > 0) {
+          drafts.push({
+            title: '5-minute breather & water refill',
+            parentTask: 'Recovery break',
+            tip: 'Step away briefly so you stay fresh for the next slice.',
+            kind: 'break',
+            durationMinutes: 5,
+          });
+          workSinceBreak = 0;
+        }
+      }
+    } else {
+      const nextKind: BlockKind =
+        targetEnergy === 'low' && b.kind === 'focus' && drafts.length === 0
+          ? 'warmup'
+          : targetEnergy === 'high' && b.kind === 'warmup'
+          ? 'focus'
+          : b.kind;
+      const nextDuration =
+        targetEnergy === 'low'
+          ? Math.min(15, Math.max(10, b.durationMinutes))
+          : Math.max(5, b.durationMinutes);
+      drafts.push({
+        title: b.title,
+        parentTask: b.parentTask,
+        tip:
+          targetEnergy === 'low'
+            ? 'Gentle pace: focus on just moving this one step forward.'
+            : b.tip,
+        kind: nextKind,
+        durationMinutes: nextDuration,
+      });
+      workSinceBreak += nextDuration;
+    }
+
+    if (workSinceBreak >= breakEvery && drafts[drafts.length - 1]?.kind !== 'break') {
+      drafts.push({
+        title: '5-minute breather & water refill',
+        parentTask: 'Recovery break',
+        tip: 'Look away from the screen and relax your shoulders.',
+        kind: 'break',
+        durationMinutes: 5,
+      });
+      workSinceBreak = 0;
+    }
+  }
+
+  // Trim trailing breather if the last block became an unnecessary break
+  if (drafts.length > 1 && drafts[drafts.length - 1].kind === 'break' && drafts[drafts.length - 1].parentTask === 'Recovery break') {
+    drafts.pop();
+  }
+
+  const blocks = attachTimestamps(drafts, startLabel ?? formatClock(new Date()));
+  const notes: Record<EnergyLevel, string> = {
+    low: 'Re-paced for low energy: remaining work split into gentler 10–15m steps with short breathers.',
+    medium: 'Re-paced for medium energy: balanced remaining work into steady 15–25m sprints and breathers.',
+    high: 'Re-paced for high energy: reshaped remaining blocks into focused deep sprints.',
+  };
+
+  return { blocks, strategyNote: notes[targetEnergy] };
+}
+
 export function buildLocalEnergyPlan(input: {
   brainDump: string;
   energy: EnergyLevel;
@@ -152,7 +443,6 @@ export function buildLocalEnergyPlan(input: {
     }
   }
 
-  // Fit inside availableMinutes (up to 8 hours / 480m) and insert a 5m breather after ~45m of focus work
   const fitted: Array<{ title: string; parentTask: string; tip: string; kind: BlockKind; durationMinutes: number }> = [];
   let used = 0;
   let focusSinceBreak = 0;
@@ -199,17 +489,7 @@ export function buildLocalEnergyPlan(input: {
     });
   }
 
-  let cursor = input.startLabel ?? formatClock(new Date());
-  const blocks: PlannedBlockDraft[] = fitted.map((item) => {
-    const startLabel = cursor;
-    const endLabel = addMinutesToLabel(startLabel, item.durationMinutes);
-    cursor = endLabel;
-    return {
-      ...item,
-      startLabel,
-      endLabel,
-    };
-  });
+  const blocks = attachTimestamps(fitted, input.startLabel ?? formatClock(new Date()));
 
   const titleByEnergy: Record<EnergyLevel, string> = {
     low: 'Gentle momentum plan',
@@ -241,34 +521,24 @@ function normalizeAiResponse(
     return fallback;
   }
 
-  let cursor = startLabel;
-  const blocks: PlannedBlockDraft[] = raw.blocks
+  const normalized = raw.blocks
     .filter((b) => typeof b.title === 'string' && b.title.trim().length > 0)
     .slice(0, 20)
-    .map((b) => {
-      const duration = Math.max(5, Math.min(480, Math.round(Number(b.durationMinutes) || 20)));
-      const kind: BlockKind = b.kind === 'warmup' || b.kind === 'break' ? b.kind : 'focus';
-      const s = cursor;
-      const e = addMinutesToLabel(s, duration);
-      cursor = e;
-      return {
-        title: b.title!.trim(),
-        parentTask: (b.parentTask ?? b.title!).trim(),
-        tip: (b.tip ?? 'Focus on one concrete outcome during this block.').trim(),
-        kind,
-        durationMinutes: duration,
-        startLabel: s,
-        endLabel: e,
-      };
-    });
+    .map((b) => ({
+      title: b.title!.trim(),
+      parentTask: (b.parentTask ?? b.title!).trim(),
+      tip: (b.tip ?? 'Focus on one concrete outcome during this block.').trim(),
+      kind: (b.kind === 'warmup' || b.kind === 'break' ? b.kind : 'focus') as BlockKind,
+      durationMinutes: Math.max(5, Math.min(480, Math.round(Number(b.durationMinutes) || 20))),
+    }));
 
-  if (blocks.length === 0) return fallback;
+  if (normalized.length === 0) return fallback;
 
   return {
     title: raw.title?.trim() || fallback.title,
     strategyNote: raw.strategyNote?.trim() || fallback.strategyNote,
     provider,
-    blocks,
+    blocks: attachTimestamps(normalized, startLabel),
   };
 }
 

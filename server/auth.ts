@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import type { Request } from 'express';
 
-const SESSION_COOKIE_NAME = 'focuspulse_session';
+const SESSION_COOKIE_NAME = 'pace_session';
+const LEGACY_SESSION_COOKIE_NAME = 'focuspulse_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 function getSessionSecret(): string {
@@ -113,16 +114,20 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
 export function readSessionCookie(req: Request): string | undefined {
   const header = req.headers.cookie;
   if (!header) return undefined;
+  const cookies = new Map<string, string>();
   const pairs = header.split(';');
   for (const pair of pairs) {
     const idx = pair.indexOf('=');
     if (idx === -1) continue;
     const key = pair.slice(0, idx).trim();
-    if (key === SESSION_COOKIE_NAME) {
-      return decodeURIComponent(pair.slice(idx + 1).trim());
+    const rawVal = pair.slice(idx + 1).trim();
+    try {
+      cookies.set(key, decodeURIComponent(rawVal));
+    } catch {
+      cookies.set(key, rawVal);
     }
   }
-  return undefined;
+  return cookies.get(SESSION_COOKIE_NAME) ?? cookies.get(LEGACY_SESSION_COOKIE_NAME);
 }
 
-export { SESSION_COOKIE_NAME, SESSION_TTL_MS };
+export { LEGACY_SESSION_COOKIE_NAME, SESSION_COOKIE_NAME, SESSION_TTL_MS };

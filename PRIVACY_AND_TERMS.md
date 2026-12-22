@@ -1,12 +1,13 @@
-# Privacy Policy & Terms of Use — FocusPulse
+# Privacy & Terms — Pace
 
-**Last updated:** December 7, 2026
+## Privacy Notice
 
-## 1. Local-First Data Storage
-FocusPulse stores your task lists, generated timebox plans, and focus-streak check-ins in a local SQLite database (`./data/focuspulse.db`) on the machine running the app. When no external AI API key is configured, no task data leaves your machine.
+- **Local-first storage:** Accounts, plans, timebox blocks, preferences, parked thoughts, and streaks are stored locally in the app's SQLite database on the host running Pace.
+- **Passwords:** Passwords are salted and hashed using `scrypt` before storage; plaintext passwords are never saved or logged.
+- **Optional AI providers:** By default, Pace runs its local rule-based planner and sends no task data to external services. If a host configures `GEMINI_API_KEY` or `OPENAI_API_KEY`, task text submitted to the plan generator is sent to that configured provider strictly to break tasks into timeboxed blocks.
+- **Preferences:** Theme and accessibility preferences are stored both locally in browser storage (`pace_prefs`) and on your account record.
 
-## 2. Optional Third-Party AI Providers
-If you voluntarily set `GEMINI_API_KEY` or `OPENAI_API_KEY` in your `.env` file, the task text you submit to **Break down & timebox** is sent to the corresponding API provider solely to generate your timeboxed schedule. Avoid submitting sensitive secrets, passwords, or private personal identifiers when using external AI providers.
+## Terms of Use
 
-## 3. Terms of Use
-FocusPulse is provided as open-source software under the [MIT License](./LICENSE) "as is", without warranty of any kind. It is a personal planning and productivity aid and does not provide medical, psychological, or professional advice.
+- Pace is provided as-is for personal study and productivity planning.
+- Always back up important task lists or schedules independently if you rely on them for deadlines.
