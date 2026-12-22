@@ -12,11 +12,13 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "ai": "^7.1.17",
     "cors": "^2.8.5",
     "express": "^5.1.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.4",
@@ -24,10 +26,10 @@
     "@types/express": "^5.0.1",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
+    "@types/supertest": "^6.0.3",
     "@vitejs/plugin-react": "^4.4.1",
     "concurrently": "^9.1.2",
     "supertest": "^7.1.0",
-    "@types/supertest": "^6.0.3",
     "tailwindcss": "^4.1.4",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",

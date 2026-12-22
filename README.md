@@ -6,7 +6,8 @@ Pace is a full-stack energy-matched timeboxing workspace designed to help studen
 
 ## Features
 
-- **Username & password authentication** with salted `scrypt` password hashing, `HttpOnly` signed session cookies, and clear live password rules (8+ characters, letters, uppercase letter, and number).
+- **Pace Coach AI agent (`POST /api/agent/chat`):** Built with **Vercel AI SDK v7** (`ToolLoopAgent`, `tool`, `isStepCount`) and **Vercel AI Gateway** (`anthropic/claude-sonnet-5.6` default). Uses typed tools to inspect today's schedule, add/edit/remove blocks, shift timestamps to now, re-pace remaining work, build new plans, and park thoughts—falling back seamlessly to local smart actions when no Gateway credentials are configured.
+- **Username & password authentication** with salted `scrypt` password hashing, `HttpOnly` signed session cookies, recovery-code password reset, and clear live password rules (8+ characters, letters, uppercase letter, and number).
 - **Reactive companion (`PaceBuddy`)** that adapts its expression and pose to your energy level (cozy/rested for Low, cheerful for Medium, locked-in for High) and timer state (focused while ticking, celebrating on completion).
 - **3 switchable pastel frosted-glass themes** (**Mint**, **Sunset Peach**, **Soft Sky**) plus **Timer chime** and **Reduce effects** toggles persisted per account.
 - **Above-the-fold Today workspace:** Active Block hero card, live local-time schedule, and accurate weekday streak tracker front and center—with the task builder tucked cleanly inside a `+ New plan` modal.

@@ -46,6 +46,7 @@ import {
   updatePlanMeta,
   updateUserPreferences,
 } from './db.js';
+import { isAiGatewayConfigured, runPaceAgent } from './agent.js';
 import {
   buildTemplateBlocks,
   generateEnergyPlan,
@@ -96,12 +97,48 @@ export function createApp(dbPath?: string): { app: Express; db: DatabaseSync } {
     res.json({
       ok: true,
       app: 'Pace',
-      aiMode: process.env.GEMINI_API_KEY
+      aiGatewayConfigured: isAiGatewayConfigured(),
+      aiMode: isAiGatewayConfigured()
+        ? 'ai-gateway'
+        : process.env.GEMINI_API_KEY
         ? 'gemini'
         : process.env.OPENAI_API_KEY
         ? 'openai'
         : 'local-fallback',
     });
+  });
+
+  app.post('/api/agent/chat', requireAuth, async (req: AuthedRequest, res) => {
+    const body = req.body as {
+      message?: unknown;
+      history?: unknown;
+      startLabel?: unknown;
+    };
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
+    if (message.length < 2 || message.length > 1000) {
+      res.status(400).json({ error: 'Enter a message between 2 and 1,000 characters.' });
+      return;
+    }
+    const history = Array.isArray(body.history)
+      ? body.history
+          .filter(
+            (m): m is { role: 'user' | 'assistant'; content: string } =>
+              Boolean(m) &&
+              (m.role === 'user' || m.role === 'assistant') &&
+              typeof m.content === 'string'
+          )
+          .slice(-8)
+      : [];
+    const startLabel = typeof body.startLabel === 'string' ? body.startLabel : undefined;
+
+    const result = await runPaceAgent({
+      db,
+      userId: req.user!.id,
+      message,
+      history,
+      startLabel,
+    });
+    res.json(result);
   });
 
   app.get('/api/auth/me', (req: AuthedRequest, res) => {

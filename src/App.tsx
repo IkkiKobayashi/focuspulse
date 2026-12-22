@@ -8,9 +8,11 @@ import {
   Pause,
   Play,
   Plus,
+  Sparkles,
   Sun,
   X,
 } from 'lucide-react';
+import { AgentDrawer, type AgentSyncPayload } from './components/AgentDrawer';
 import { AuthScreen } from './components/AuthScreen';
 import { FocusTimerView } from './components/FocusTimerView';
 import { DeskBackdropArt, PaceBuddy } from './components/Mascot';
@@ -87,6 +89,7 @@ export function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
+  const [coachOpen, setCoachOpen] = useState(false);
   const [zenMode, setZenMode] = useState(false);
 
   // Plan builder form state
@@ -735,9 +738,27 @@ export function App() {
     }
   };
 
+  const handleAgentSync = (payload: AgentSyncPayload) => {
+    setPlan(payload.plan);
+    setStreak(payload.streak);
+    setThoughts(payload.thoughts);
+    setLaterTasks(payload.laterTasks);
+    if (payload.plan) {
+      setEnergy(payload.plan.energy);
+      const firstUnfinished = payload.plan.blocks.find((b) => !b.done);
+      if (firstUnfinished && !timerRunning) {
+        setActiveBlockId(firstUnfinished.id);
+        setTargetMinutes(firstUnfinished.durationMinutes);
+        setSecondsLeft(firstUnfinished.durationMinutes * 60);
+      }
+    }
+    void refreshPlansList();
+  };
+
   const handleLogout = async () => {
     setProfileOpen(false);
     setMobileProfileOpen(false);
+    setCoachOpen(false);
     await fetch('/api/auth/logout', { method: 'POST' });
     setUser(null);
     setPlan(null);
@@ -869,6 +890,15 @@ export function App() {
                   <History className="h-4 w-4 shrink-0" />
                   <span>Saved plans</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCoachOpen(true)}
+                  className="flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 text-left font-extrabold text-[var(--ink)] hover:bg-white/60 cursor-pointer transition-colors"
+                >
+                  <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                  <span>Coach</span>
+                </button>
               </nav>
             </div>
 
@@ -940,6 +970,14 @@ export function App() {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCoachOpen(true)}
+                  aria-label="Open Pace Coach"
+                  className="md:hidden pill-btn pill-btn-glass min-h-[44px] px-3 text-sm"
+                >
+                  <Sparkles className="h-4 w-4 text-[var(--accent)]" />
+                </button>
                 {tab === 'today' && (
                   <button
                     type="button"
@@ -1163,6 +1201,14 @@ export function App() {
         onChangeBrainDump={setBrainDump}
         onSubmit={handleGenerate}
         onClose={() => setBuilderOpen(false)}
+      />
+
+      {/* Pace Coach AI Agent Drawer */}
+      <AgentDrawer
+        open={coachOpen}
+        energy={energy}
+        onClose={() => setCoachOpen(false)}
+        onSync={handleAgentSync}
       />
 
       {/* Mobile Floating Glass Bottom Tab Bar */}

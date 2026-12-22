@@ -56,6 +56,18 @@ export interface LaterTask {
   durationMinutes: number;
 }
 
+export interface AgentAction {
+  tool: string;
+  summary: string;
+}
+
+export interface AgentMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  actions?: AgentAction[];
+  mode?: 'gateway' | 'local';
+}
+
 export interface StarterTemplate {
   id: string;
   title: string;
