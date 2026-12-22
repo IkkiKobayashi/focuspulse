@@ -89,27 +89,27 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
   }
 
   return (
-    <div className="min-h-screen relative flex items-center justify-center px-4 py-8 sm:py-10">
+    <div className="min-h-screen relative flex items-center justify-center px-4 py-5 sm:py-10">
       <DeskBackdropArt companionMood={mode === 'register' ? 'high' : 'medium'} />
 
-      <div className="relative z-10 w-full max-w-[860px] grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,390px)] items-center">
+      <div className="relative z-10 w-full max-w-[860px] grid gap-4 md:gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,390px)] items-center">
         {/* Left: Calm welcome & clean tilted mini cards */}
-        <div className="space-y-5 text-center md:text-left">
-          <div className="inline-flex items-center gap-3">
+        <div className="space-y-2.5 md:space-y-5 text-center md:text-left">
+          <div className="inline-flex items-center gap-2.5 sm:gap-3">
             <PaceBuddy
               mood={mode === 'register' ? 'high' : 'medium'}
-              size={60}
-              className="shrink-0"
+              size={48}
+              className="shrink-0 sm:h-[60px] sm:w-[60px]"
             />
-            <span className="font-display text-3xl font-black tracking-tight text-[var(--ink)]">
+            <span className="font-display text-2xl sm:text-3xl font-black tracking-tight text-[var(--ink)]">
               Pace
             </span>
           </div>
 
-          <h1 className="font-display text-3xl sm:text-[38px] font-black leading-[1.12] text-[var(--ink)]">
+          <h1 className="font-display text-[26px] sm:text-[38px] font-black leading-[1.14] text-[var(--ink)]">
             Match your tasks to the energy you have right now.
           </h1>
-          <p className="text-[15px] text-[var(--muted)] max-w-md mx-auto md:mx-0">
+          <p className="hidden sm:block text-[15px] text-[var(--muted)] max-w-md mx-auto md:mx-0">
             Break messy to-dos into realistic timeblocks, run focused sprints up to 8 hours, and keep your daily streak going.
           </p>
 
@@ -152,7 +152,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
         </div>
 
         {/* Right: Login / Register Card */}
-        <section className="glass-sheet p-6 sm:p-7">
+        <section className="glass-sheet p-5 sm:p-7">
           <div className="flex rounded-full bg-white/65 p-1 border border-white/85 mb-5">
             <button
               type="button"
@@ -210,11 +210,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
                   id="auth-username"
                   type="text"
                   autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="e.g. Michael"
-                  className="w-full min-h-[46px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-4 text-[15px] focus:border-[var(--accent)] focus:outline-none"
+                  className="w-full min-h-[48px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-4 text-base sm:text-[15px] focus:border-[var(--accent)] focus:outline-none"
                 />
               </div>
             </div>
@@ -236,13 +238,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full min-h-[46px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-12 text-[15px] focus:border-[var(--accent)] focus:outline-none"
+                  className="w-full min-h-[48px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-12 text-base sm:text-[15px] focus:border-[var(--accent)] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-1.5 flex h-10 w-10 items-center justify-center rounded-full text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+                  className="absolute right-1 flex h-11 w-11 items-center justify-center rounded-full text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -298,7 +300,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
                 <button
                   type="button"
                   onClick={() => setForgot(true)}
-                  className="text-xs font-extrabold text-[var(--muted)] hover:text-[var(--accent)] hover:underline cursor-pointer min-h-[32px] px-2"
+                  className="inline-flex min-h-[44px] items-center justify-center text-xs font-extrabold text-[var(--muted)] hover:text-[var(--accent)] hover:underline cursor-pointer px-3"
                 >
                   Forgot password?
                 </button>

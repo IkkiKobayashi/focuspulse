@@ -63,7 +63,7 @@ export const SavedPlansView: React.FC<SavedPlansViewProps> = ({
   return (
     <div className="space-y-6 rise-in">
       {/* Intro */}
-      <section className="glass-sheet p-5">
+      <section className="glass-sheet p-4 sm:p-5">
         <h2 className="font-display text-xl font-black text-[var(--ink)]">Saved plans & templates</h2>
         <p className="text-sm text-[var(--muted)]">
           Reuse a past flow or start from a template.
@@ -82,7 +82,7 @@ export const SavedPlansView: React.FC<SavedPlansViewProps> = ({
             {templates.map((tpl) => {
               const isOpen = expandedTplId === tpl.id;
               return (
-                <article key={tpl.id} className="glass-sheet p-5 flex flex-col gap-3">
+                <article key={tpl.id} className="glass-sheet p-4 sm:p-5 flex flex-col gap-3">
                   <div className="flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-extrabold capitalize text-[var(--accent)]">
@@ -100,7 +100,7 @@ export const SavedPlansView: React.FC<SavedPlansViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setExpandedTplId(isOpen ? null : tpl.id)}
-                      className="mt-2.5 inline-flex min-h-[34px] items-center gap-1 text-xs font-extrabold text-[var(--accent)] hover:underline cursor-pointer"
+                      className="mt-2 inline-flex min-h-[44px] items-center gap-1 text-xs font-extrabold text-[var(--accent)] hover:underline cursor-pointer"
                     >
                       {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                       {isOpen ? 'Hide blocks' : 'Preview blocks'}
@@ -139,9 +139,13 @@ export const SavedPlansView: React.FC<SavedPlansViewProps> = ({
 
       {/* User's Saved Plans with Energy Filter */}
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 px-0.5 sm:px-1">
           <h3 className="font-display text-lg font-black text-[var(--ink)]">Your past flows</h3>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter plans by energy">
+          <div
+            className="flex flex-nowrap overflow-x-auto no-scrollbar gap-2 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+            role="group"
+            aria-label="Filter plans by energy"
+          >
             {filters.map((f) => {
               const active = filter === f.id;
               return (
@@ -150,7 +154,7 @@ export const SavedPlansView: React.FC<SavedPlansViewProps> = ({
                   type="button"
                   onClick={() => setFilter(f.id)}
                   aria-pressed={active}
-                  className={`min-h-[38px] rounded-full px-3.5 text-xs font-extrabold cursor-pointer transition-colors ${
+                  className={`min-h-[44px] shrink-0 rounded-full px-4 text-xs font-extrabold whitespace-nowrap cursor-pointer transition-colors ${
                     active
                       ? 'bg-[var(--accent)] text-white shadow-sm'
                       : 'border border-white/85 bg-white/70 text-[var(--ink)] hover:bg-white'
@@ -177,7 +181,7 @@ export const SavedPlansView: React.FC<SavedPlansViewProps> = ({
               const isCurrent = item.id === activePlanId;
 
               return (
-                <article key={item.id} className="glass-sheet p-5 flex flex-col gap-3">
+                <article key={item.id} className="glass-sheet p-4 sm:p-5 flex flex-col gap-3">
                   <div className="flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -233,7 +237,7 @@ export const SavedPlansView: React.FC<SavedPlansViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setExpandedPlanId(isOpen ? null : item.id)}
-                      className="mt-2.5 inline-flex min-h-[34px] items-center gap-1 text-xs font-extrabold text-[var(--accent)] hover:underline cursor-pointer"
+                      className="mt-2 inline-flex min-h-[44px] items-center gap-1 text-xs font-extrabold text-[var(--accent)] hover:underline cursor-pointer"
                     >
                       {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                       {isOpen ? 'Hide blocks' : 'Preview blocks'}
@@ -265,11 +269,11 @@ export const SavedPlansView: React.FC<SavedPlansViewProps> = ({
                   {isConfirming ? (
                     <div className="rounded-2xl border border-red-200 bg-red-50/90 p-3 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-extrabold text-red-800">Delete this plan?</span>
-                      <div className="flex gap-1.5">
+                      <div className="flex gap-2">
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="min-h-[36px] rounded-full bg-white px-3 text-xs font-bold text-[var(--ink)] cursor-pointer"
+                          className="min-h-[44px] rounded-full bg-white px-4 text-xs font-bold text-[var(--ink)] cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -279,7 +283,7 @@ export const SavedPlansView: React.FC<SavedPlansViewProps> = ({
                             onDeletePlan(item.id);
                             setConfirmDeleteId(null);
                           }}
-                          className="min-h-[36px] rounded-full bg-red-700 px-3 text-xs font-extrabold text-white cursor-pointer"
+                          className="min-h-[44px] rounded-full bg-red-700 px-4 text-xs font-extrabold text-white cursor-pointer"
                         >
                           Delete
                         </button>
@@ -300,7 +304,7 @@ export const SavedPlansView: React.FC<SavedPlansViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onDuplicatePlan(item.id)}
-                          className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-full border border-white/85 bg-white/65 px-2.5 text-xs font-extrabold text-[var(--ink)] hover:bg-white cursor-pointer whitespace-nowrap"
+                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-full border border-white/85 bg-white/65 px-2.5 text-xs font-extrabold text-[var(--ink)] hover:bg-white cursor-pointer whitespace-nowrap"
                         >
                           <Copy className="h-3.5 w-3.5" />
                           Duplicate
@@ -308,7 +312,7 @@ export const SavedPlansView: React.FC<SavedPlansViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onTogglePin(item)}
-                          className={`inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-full border px-2.5 text-xs font-extrabold cursor-pointer whitespace-nowrap ${
+                          className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-full border px-2.5 text-xs font-extrabold cursor-pointer whitespace-nowrap ${
                             item.isPinned
                               ? 'border-[#F5C76E] bg-[#FEF3C7] text-[#8A4505]'
                               : 'border-white/85 bg-white/65 text-[var(--ink)] hover:bg-white'
@@ -321,7 +325,7 @@ export const SavedPlansView: React.FC<SavedPlansViewProps> = ({
                           type="button"
                           onClick={() => setConfirmDeleteId(item.id)}
                           aria-label={`Delete ${item.title}`}
-                          className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/65 text-[var(--muted)] hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/85 bg-white/65 text-[var(--muted)] hover:bg-red-50 hover:text-red-700 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

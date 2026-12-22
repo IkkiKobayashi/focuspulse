@@ -35,7 +35,7 @@ export const DurationPicker: React.FC<DurationPickerProps> = ({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
         {PRESET_MINUTES.map((preset) => {
           const active = value === preset && !customOpen;
           return (
@@ -47,7 +47,7 @@ export const DurationPicker: React.FC<DurationPickerProps> = ({
                 onChange(preset);
               }}
               aria-pressed={active}
-              className={`min-h-[44px] rounded-full px-3.5 text-sm font-bold tabular-nums cursor-pointer transition-colors ${
+              className={`min-h-[44px] rounded-full px-3 sm:px-3.5 text-sm font-bold tabular-nums whitespace-nowrap cursor-pointer transition-colors ${
                 active
                   ? 'bg-[var(--accent)] text-white shadow-sm'
                   : 'border border-white/85 bg-white/70 text-[var(--ink)] hover:bg-white/95'
@@ -62,13 +62,16 @@ export const DurationPicker: React.FC<DurationPickerProps> = ({
           type="button"
           onClick={() => setCustomOpen((o) => !o)}
           aria-expanded={customOpen}
-          className={`min-h-[44px] rounded-full px-3.5 text-sm font-bold cursor-pointer transition-colors ${
+          aria-label={
+            !isPreset ? `Custom duration: ${formatMinutesLabel(value)}` : 'Custom duration'
+          }
+          className={`min-h-[44px] rounded-full px-3 sm:px-3.5 text-sm font-bold tabular-nums whitespace-nowrap cursor-pointer transition-colors ${
             customOpen || !isPreset
               ? 'bg-[var(--accent)] text-white shadow-sm'
               : 'border border-white/85 bg-white/70 text-[var(--ink)] hover:bg-white/95'
           }`}
         >
-          {!isPreset ? `Custom (${formatMinutesLabel(value)})` : 'Custom'}
+          {!isPreset ? formatMinutesLabel(value) : 'Custom'}
         </button>
       </div>
 
@@ -92,7 +95,7 @@ export const DurationPicker: React.FC<DurationPickerProps> = ({
                 setHours(h);
                 if (h === 8) setMins(0);
               }}
-              className="w-20 min-h-[42px] rounded-xl border border-white/90 bg-white/90 px-3 text-sm font-bold tabular-nums"
+              className="w-20 min-h-[44px] rounded-xl border border-white/90 bg-white/90 px-3 text-base sm:text-sm font-bold tabular-nums"
             />
           </div>
 
@@ -113,14 +116,14 @@ export const DurationPicker: React.FC<DurationPickerProps> = ({
                 const cap = hours === 8 ? 0 : 59;
                 setMins(Math.max(0, Math.min(cap, Number(e.target.value) || 0)));
               }}
-              className="w-20 min-h-[42px] rounded-xl border border-white/90 bg-white/90 px-3 text-sm font-bold tabular-nums"
+              className="w-20 min-h-[44px] rounded-xl border border-white/90 bg-white/90 px-3 text-base sm:text-sm font-bold tabular-nums"
             />
           </div>
 
           <button
             type="button"
             onClick={applyCustom}
-            className="pill-btn pill-btn-primary min-h-[42px] px-5 text-sm"
+            className="pill-btn pill-btn-primary min-h-[44px] px-5 text-sm"
           >
             Apply
           </button>

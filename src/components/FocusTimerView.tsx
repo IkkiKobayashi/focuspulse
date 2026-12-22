@@ -127,28 +127,40 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
       }`}
     >
       {/* Main Timer Ring Card */}
-      <section className="glass-sheet relative flex flex-col items-center p-6 sm:p-8 text-center">
+      <section className="glass-sheet relative flex flex-col items-center p-4 sm:p-8 text-center">
         <button
           type="button"
           onClick={onToggleZen}
           aria-pressed={zenMode}
-          className="absolute right-4 top-4 inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/85 bg-white/70 px-3 text-xs font-extrabold text-[var(--muted)] hover:bg-white hover:text-[var(--ink)] cursor-pointer"
+          aria-label={zenMode ? 'Exit Zen mode' : 'Enter Zen mode'}
+          className="absolute right-3 top-3 sm:right-4 sm:top-4 inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border border-white/85 bg-white/70 px-3 text-xs font-extrabold text-[var(--muted)] hover:bg-white hover:text-[var(--ink)] cursor-pointer"
         >
-          {zenMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-          <span className="hidden sm:inline">{zenMode ? 'Exit Zen' : 'Zen mode'}</span>
+          {zenMode ? <Minimize2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> : <Maximize2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />}
+          <span className={zenMode ? 'inline' : 'hidden sm:inline'}>
+            {zenMode ? 'Exit Zen' : 'Zen mode'}
+          </span>
         </button>
 
-        <p className="mt-8 sm:mt-0 text-[12px] font-extrabold uppercase tracking-[0.08em] text-[var(--muted)]">
+        <p
+          className={`text-[12px] font-extrabold uppercase tracking-[0.08em] text-[var(--muted)] ${
+            zenMode ? 'mt-14 sm:mt-0' : 'mt-12 sm:mt-0'
+          }`}
+        >
           {block
             ? `${block.kind === 'break' ? 'Recovery break' : block.kind === 'warmup' ? 'Warm-up block' : 'Focus block'} · ${block.startLabel}–${block.endLabel}`
             : `Open focus timer · ${formatMinutesLabel(targetMinutes)}`}
         </p>
 
-        <div className="relative mt-6 flex items-center justify-center">
-          <div className={`absolute -top-7 z-10 ${justFinished ? 'mascot-celebrate' : ''}`}>
+        <div className="relative mt-5 sm:mt-6 flex items-center justify-center">
+          <div className={`absolute -top-7 z-10 scale-90 sm:scale-100 ${justFinished ? 'mascot-celebrate' : ''}`}>
             <PaceBuddy mood={buddyMood} size={78} />
           </div>
-          <svg width="260" height="260" viewBox="0 0 260 260" className="-rotate-90">
+          <svg
+            width="260"
+            height="260"
+            viewBox="0 0 260 260"
+            className="-rotate-90 h-[220px] w-[220px] sm:h-[260px] sm:w-[260px]"
+          >
             <circle
               cx="130"
               cy="130"
@@ -173,18 +185,18 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
           <div className="absolute inset-0 flex flex-col items-center justify-center pt-5">
             <span
               className={`font-display tabular-nums font-black leading-none text-[var(--ink)] ${
-                secondsLeft >= 3600 ? 'text-[38px]' : 'text-[56px]'
+                secondsLeft >= 3600 ? 'text-[32px] sm:text-[38px]' : 'text-[46px] sm:text-[56px]'
               }`}
             >
               {formatted}
             </span>
-            <span className="mt-2 text-sm font-bold text-[var(--muted)]">
+            <span className="mt-1.5 sm:mt-2 text-sm font-bold text-[var(--muted)]">
               {justFinished ? 'Block complete!' : `of ${formatMinutesLabel(targetMinutes)}`}
             </span>
           </div>
         </div>
 
-        <h2 className="font-display mt-5 max-w-md text-xl sm:text-2xl font-black leading-snug text-[var(--ink)]">
+        <h2 className="font-display mt-4 sm:mt-5 max-w-md text-xl sm:text-2xl font-black leading-snug text-[var(--ink)]">
           {block ? block.title : 'Open focus session'}
         </h2>
         <p className="mt-1 text-sm text-[var(--muted)] max-w-md">
@@ -202,7 +214,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
               <button
                 type="button"
                 onClick={onStartNextBlock}
-                className="pill-btn pill-btn-primary flex-1 min-w-[160px]"
+                className="pill-btn pill-btn-primary min-h-[48px] flex-1 min-w-[160px]"
               >
                 <ArrowRight className="h-4 w-4" />
                 Start next block
@@ -211,7 +223,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
               <button
                 type="button"
                 onClick={onBackToday}
-                className="pill-btn pill-btn-primary flex-1 min-w-[160px]"
+                className="pill-btn pill-btn-primary min-h-[48px] flex-1 min-w-[160px]"
               >
                 Back to Today
               </button>
@@ -219,7 +231,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
             <button
               type="button"
               onClick={onAddFiveMore}
-              className="pill-btn pill-btn-glass min-w-[120px]"
+              className="pill-btn pill-btn-glass min-h-[48px] min-w-[120px]"
             >
               <Plus className="h-4 w-4" />
               5m more
@@ -232,7 +244,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
               <button
                 type="button"
                 onClick={() => onAdjustDuration(Math.max(1, targetMinutes - 5))}
-                className="pill-btn pill-btn-glass min-h-[40px] px-3.5 text-sm"
+                className="pill-btn pill-btn-glass min-h-[44px] px-3 sm:px-3.5 text-sm"
                 aria-label="Subtract 5 minutes"
               >
                 <Minus className="h-3.5 w-3.5" />
@@ -241,7 +253,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
               <button
                 type="button"
                 onClick={() => onAdjustDuration(Math.min(MAX_TIMER_MINUTES, targetMinutes + 5))}
-                className="pill-btn pill-btn-glass min-h-[40px] px-3.5 text-sm"
+                className="pill-btn pill-btn-glass min-h-[44px] px-3 sm:px-3.5 text-sm"
                 aria-label="Add 5 minutes"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -251,10 +263,11 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                 type="button"
                 onClick={() => setShowAdjust((s) => !s)}
                 aria-expanded={showAdjust}
-                className="pill-btn pill-btn-glass min-h-[40px] px-3.5 text-sm"
+                className="pill-btn pill-btn-glass min-h-[44px] px-3 sm:px-3.5 text-sm"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent)]" />
-                Adjust length
+                <span className="sm:hidden">Length</span>
+                <span className="hidden sm:inline">Adjust length</span>
               </button>
             </div>
 
@@ -271,12 +284,12 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
               </div>
             )}
 
-            {/* Primary CTA Hierarchy FIXED: Start/Pause is solid primary; Finish block is secondary */}
-            <div className="mt-5 flex w-full max-w-md flex-wrap items-center justify-center gap-3">
+            {/* Primary CTA Hierarchy: Start/Pause is solid primary; Finish block is secondary */}
+            <div className="mt-5 grid w-full max-w-md grid-cols-2 gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={onToggleRun}
-                className="pill-btn pill-btn-primary flex-1 min-w-[140px]"
+                className="pill-btn pill-btn-primary min-h-[48px] px-3"
               >
                 {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                 {running ? 'Pause' : 'Start'}
@@ -286,7 +299,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                 <button
                   type="button"
                   onClick={onFinishBlock}
-                  className={`pill-btn flex-1 min-w-[145px] ${
+                  className={`pill-btn min-h-[48px] px-3 ${
                     nearDone ? 'pill-btn-finish-ready' : 'pill-btn-glass'
                   }`}
                 >
@@ -297,18 +310,18 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                 <button
                   type="button"
                   onClick={onBackToday}
-                  className="pill-btn pill-btn-glass flex-1 min-w-[145px]"
+                  className="pill-btn pill-btn-glass min-h-[48px] px-3"
                 >
                   Back to Today
                 </button>
               )}
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs font-bold text-[var(--muted)]">
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs font-bold text-[var(--muted)]">
               <button
                 type="button"
                 onClick={onReset}
-                className="inline-flex min-h-[40px] items-center gap-1.5 hover:text-[var(--ink)] cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 hover:text-[var(--ink)] cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset to {formatMinutesLabel(targetMinutes)}
@@ -323,15 +336,15 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
 
       {/* Right Column (hidden in Zen mode): Up Next + Park a thought + Step tip */}
       {!zenMode && (
-        <aside className="flex flex-col gap-5">
+        <aside className="flex flex-col gap-4 sm:gap-5">
           {/* Up Next Queue */}
-          <section className="glass-sheet p-5 space-y-3">
+          <section className="glass-sheet p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-lg font-black text-[var(--ink)]">Up next</h3>
               <button
                 type="button"
                 onClick={onBackToday}
-                className="text-xs font-extrabold text-[var(--accent)] hover:underline cursor-pointer"
+                className="inline-flex min-h-[44px] items-center text-xs font-extrabold text-[var(--accent)] hover:underline cursor-pointer"
               >
                 Full schedule
               </button>
@@ -392,7 +405,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                 value={thoughtText}
                 onChange={(e) => setThoughtText(e.target.value)}
                 placeholder="e.g. Email Prof. Santos"
-                className="min-w-0 flex-1 min-h-[44px] rounded-full border border-white/85 bg-white/85 px-3.5 text-sm focus:border-[var(--accent)] focus:outline-none"
+                className="min-w-0 flex-1 min-h-[44px] rounded-full border border-white/85 bg-white/85 px-3.5 text-base sm:text-sm focus:border-[var(--accent)] focus:outline-none"
               />
               <button
                 type="submit"

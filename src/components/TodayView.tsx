@@ -11,6 +11,7 @@ import {
   Flame,
   GripVertical,
   Lightbulb,
+  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
@@ -107,6 +108,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const [editTitle, setEditTitle] = useState('');
   const [editMins, setEditMins] = useState(15);
   const [repaceOpen, setRepaceOpen] = useState(false);
+  const [expandedActionsId, setExpandedActionsId] = useState<number | null>(null);
 
   const [quickTitle, setQuickTitle] = useState('');
   const [quickMins, setQuickMins] = useState(15);
@@ -180,9 +182,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
       )}
 
       {/* Hero Active Block Card — focal point above the fold */}
-      <section className="glass-sheet p-5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5 sm:gap-4">
-          <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
+      <section className="glass-sheet p-4 sm:p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+          <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
             <PaceBuddy
               mood={
                 timerRunning
@@ -191,8 +193,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   ? 'celebrate'
                   : plan?.energy ?? 'medium'
               }
-              size={60}
-              className="shrink-0"
+              size={56}
+              className="shrink-0 sm:h-[60px] sm:w-[60px]"
             />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -230,23 +232,32 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
 
           {streak && (
-            <div className="shrink-0 flex sm:flex-col items-baseline sm:items-center justify-between sm:justify-center gap-2 rounded-2xl bg-white/60 border border-white/80 px-4 py-2 sm:py-2.5 sm:text-center">
-              <span className="font-display tabular-nums text-xl sm:text-[28px] font-black leading-none text-[var(--accent)]">
-                {streak.todayMinutes}m
+            <div className="shrink-0 flex sm:flex-col items-center justify-between sm:justify-center gap-2 sm:gap-0.5 rounded-2xl bg-white/60 border border-white/80 px-3.5 sm:px-4 py-2 sm:py-2.5 sm:text-center">
+              <span className="flex items-baseline gap-1.5">
+                <span className="font-display tabular-nums text-xl sm:text-[28px] font-black leading-none text-[var(--accent)]">
+                  {streak.todayMinutes}m
+                </span>
+                <span className="sm:hidden text-[11px] font-extrabold uppercase tracking-[0.06em] text-[var(--muted)]">
+                  focused
+                </span>
               </span>
-              <span className="text-[11px] font-extrabold uppercase tracking-[0.06em] text-[var(--muted)]">
+              <span className="hidden sm:inline text-[11px] font-extrabold uppercase tracking-[0.06em] text-[var(--muted)]">
                 focused today
+              </span>
+              <span className="inline-flex sm:hidden items-center gap-1 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#B45309] tabular-nums">
+                <Flame className="h-3 w-3" />
+                {streak.streakDays}d streak
               </span>
             </div>
           )}
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-2.5">
+        <div className="mt-3.5 sm:mt-4 flex flex-wrap gap-2.5">
           {timerInProgress && activeBlock ? (
             <button
               type="button"
               onClick={onOpenTimer}
-              className="pill-btn pill-btn-primary flex-1 min-w-[200px] tabular-nums"
+              className="pill-btn pill-btn-primary min-h-[48px] w-full sm:flex-1 tabular-nums"
             >
               <Clock className="h-4 w-4" />
               Back to your timer · {formatTimer(secondsLeft)}
@@ -255,7 +266,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             <button
               type="button"
               onClick={() => onStartBlock(heroBlock)}
-              className="pill-btn pill-btn-primary flex-1 min-w-[200px]"
+              className="pill-btn pill-btn-primary min-h-[48px] w-full sm:flex-1"
             >
               {heroBlock.kind === 'break' ? (
                 <Coffee className="h-4 w-4" />
@@ -272,7 +283,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             <button
               type="button"
               onClick={onOpenBuilder}
-              className="pill-btn pill-btn-primary flex-1 min-w-[200px]"
+              className="pill-btn pill-btn-primary min-h-[48px] w-full sm:flex-1"
             >
               <Plus className="h-4 w-4" />
               Plan another flow
@@ -282,9 +293,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
       </section>
 
       {/* Main two-column workspace: Schedule + Streak/Inbox */}
-      <div className="grid gap-5 md:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)] items-start">
+      <div className="grid gap-4 sm:gap-5 md:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)] items-start">
         {/* Left: Today's Schedule */}
-        <section className="glass-sheet p-5 space-y-4">
+        <section className="glass-sheet p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-2.5">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -303,11 +314,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </div>
 
             {plan && unfinishedCount > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex w-full sm:w-auto items-center gap-2">
                 <button
                   type="button"
                   onClick={onShiftToNow}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/85 bg-white/75 px-3 text-xs font-extrabold text-[var(--ink)] hover:bg-white cursor-pointer whitespace-nowrap"
+                  className="inline-flex min-h-[44px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-full border border-white/85 bg-white/75 px-3.5 text-xs font-extrabold text-[var(--ink)] hover:bg-white cursor-pointer whitespace-nowrap"
                 >
                   <Clock className="h-3.5 w-3.5 text-[var(--accent)]" />
                   Shift to now
@@ -316,7 +327,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   type="button"
                   onClick={() => setRepaceOpen((o) => !o)}
                   aria-expanded={repaceOpen}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/85 bg-white/75 px-3 text-xs font-extrabold text-[var(--ink)] hover:bg-white cursor-pointer whitespace-nowrap"
+                  className="inline-flex min-h-[44px] flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-full border border-white/85 bg-white/75 px-3.5 text-xs font-extrabold text-[var(--ink)] hover:bg-white cursor-pointer whitespace-nowrap"
                 >
                   <RefreshCw className="h-3.5 w-3.5 text-[var(--accent)]" />
                   Re-pace
@@ -336,7 +347,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   type="button"
                   onClick={() => setRepaceOpen(false)}
                   aria-label="Close re-pace"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] hover:bg-black/5 cursor-pointer"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--muted)] hover:bg-black/5 cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -357,7 +368,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                       await onRepace(id);
                       setRepaceOpen(false);
                     }}
-                    className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl border px-2 py-1.5 text-xs font-extrabold cursor-pointer transition-colors ${
+                    className={`flex min-h-[52px] flex-col items-center justify-center rounded-xl border px-2 py-1.5 text-xs font-extrabold cursor-pointer transition-colors ${
                       plan.energy === id
                         ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                         : 'border-white/90 bg-white/85 text-[var(--ink)] hover:bg-white'
@@ -436,7 +447,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                             value={editTitle}
                             onChange={(e) => setEditTitle(e.target.value)}
                             aria-label="Edit block title"
-                            className="min-w-0 flex-1 min-h-[42px] rounded-xl border border-white/90 bg-white px-3 text-sm font-bold focus:border-[var(--accent)] focus:outline-none"
+                            className="min-w-0 flex-1 min-h-[44px] rounded-xl border border-white/90 bg-white px-3 text-base sm:text-sm font-bold focus:border-[var(--accent)] focus:outline-none"
                           />
                           <div className="flex items-center gap-1">
                             <input
@@ -446,7 +457,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                               value={editMins}
                               onChange={(e) => setEditMins(Number(e.target.value) || 1)}
                               aria-label="Edit block duration in minutes"
-                              className="w-20 min-h-[42px] rounded-xl border border-white/90 bg-white px-2.5 text-center text-sm font-bold tabular-nums focus:border-[var(--accent)] focus:outline-none"
+                              className="w-20 min-h-[44px] rounded-xl border border-white/90 bg-white px-2.5 text-center text-base sm:text-sm font-bold tabular-nums focus:border-[var(--accent)] focus:outline-none"
                             />
                             <span className="text-xs font-bold text-[var(--muted)]">min</span>
                           </div>
@@ -455,117 +466,217 @@ export const TodayView: React.FC<TodayViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setEditingId(null)}
-                            className="min-h-[38px] rounded-full border border-white/90 bg-white/80 px-3.5 text-xs font-bold cursor-pointer"
+                            className="min-h-[44px] flex-1 sm:flex-none rounded-full border border-white/90 bg-white/80 px-4 text-xs font-bold cursor-pointer"
                           >
                             Cancel
                           </button>
                           <button
                             type="submit"
-                            className="min-h-[38px] rounded-full bg-[var(--accent)] px-4 text-xs font-extrabold text-white cursor-pointer"
+                            className="min-h-[44px] flex-1 sm:flex-none rounded-full bg-[var(--accent)] px-5 text-xs font-extrabold text-white cursor-pointer"
                           >
                             Save
                           </button>
                         </div>
                       </form>
                     ) : (
-                      <div className="flex flex-col sm:flex-row sm:items-start gap-2.5 sm:gap-3">
-                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                          <button
-                            type="button"
-                            onClick={() => onToggleDone(block)}
-                            aria-label={
-                              block.done
-                                ? `Mark ${block.title} not done`
-                                : `Mark ${block.title} done`
-                            }
-                            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border cursor-pointer transition-colors ${
-                              block.done
-                                ? 'border-[var(--done)] bg-[var(--done)] text-white'
-                                : 'border-[var(--accent)]/40 bg-white text-transparent hover:border-[var(--accent)]'
-                            }`}
-                          >
-                            <Check className="h-4 w-4" />
-                          </button>
+                      <div className="space-y-2.5 sm:space-y-0">
+                        <div className="flex flex-col sm:flex-row sm:items-start gap-2.5 sm:gap-3">
+                          <div className="flex items-start gap-2 min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() => onToggleDone(block)}
+                              aria-label={
+                                block.done
+                                  ? `Mark ${block.title} not done`
+                                  : `Mark ${block.title} done`
+                              }
+                              className="-ml-1.5 -mt-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl cursor-pointer"
+                            >
+                              <span
+                                className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
+                                  block.done
+                                    ? 'border-[var(--done)] bg-[var(--done)] text-white'
+                                    : 'border-[var(--accent)]/40 bg-white text-transparent hover:border-[var(--accent)]'
+                                }`}
+                              >
+                                <Check className="h-4 w-4" />
+                              </span>
+                            </button>
 
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              <span
-                                className="hidden sm:inline-flex text-[var(--muted)]/60 cursor-grab active:cursor-grabbing"
-                                aria-hidden="true"
-                                title="Drag to reorder"
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span
+                                  className="hidden sm:inline-flex text-[var(--muted)]/60 cursor-grab active:cursor-grabbing"
+                                  aria-hidden="true"
+                                  title="Drag to reorder"
+                                >
+                                  <GripVertical className="h-3.5 w-3.5" />
+                                </span>
+                                <span className="tabular-nums text-xs font-bold text-[var(--muted)]">
+                                  {block.startLabel}–{block.endLabel} ·{' '}
+                                  {formatMinutesLabel(block.durationMinutes)}
+                                </span>
+                                <span
+                                  className={`${kindClass(block.kind)} rounded-full px-2 py-0.5 text-[11px] font-extrabold`}
+                                >
+                                  {kindLabel(block.kind)}
+                                </span>
+                              </div>
+
+                              <p
+                                className={`mt-1 font-extrabold leading-snug ${
+                                  block.done ? 'line-through text-[var(--muted)]' : 'text-[var(--ink)]'
+                                }`}
                               >
-                                <GripVertical className="h-3.5 w-3.5" />
-                              </span>
-                              <span className="tabular-nums text-xs font-bold text-[var(--muted)]">
-                                {block.startLabel}–{block.endLabel} ·{' '}
-                                {formatMinutesLabel(block.durationMinutes)}
-                              </span>
-                              <span
-                                className={`${kindClass(block.kind)} rounded-full px-2 py-0.5 text-[11px] font-extrabold`}
-                              >
-                                {kindLabel(block.kind)}
-                              </span>
+                                {block.title}
+                              </p>
+                              <p className="mt-0.5 text-xs text-[var(--muted)]">{block.tip}</p>
                             </div>
 
-                            <p
-                              className={`mt-1 font-extrabold leading-snug ${
-                                block.done ? 'line-through text-[var(--muted)]' : 'text-[var(--ink)]'
-                              }`}
-                            >
-                              {block.title}
-                            </p>
-                            <p className="mt-0.5 text-xs text-[var(--muted)]">{block.tip}</p>
+                            {/* Completed block mobile compact menu trigger */}
+                            {block.done && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedActionsId((curr) =>
+                                    curr === block.id ? null : block.id
+                                  )
+                                }
+                                aria-label={`More actions for ${block.title}`}
+                                aria-expanded={expandedActionsId === block.id}
+                                className="sm:hidden -mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--muted)] hover:bg-black/5 cursor-pointer"
+                              >
+                                <MoreHorizontal className="h-5 w-5" />
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Desktop inline actions */}
+                          <div className="hidden sm:flex items-center justify-end gap-1 shrink-0">
+                            <div className="flex items-center gap-0.5">
+                              <button
+                                type="button"
+                                disabled={index === 0}
+                                onClick={() => moveBlock(index, -1)}
+                                aria-label={`Move ${block.title} up`}
+                                className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] disabled:opacity-30 cursor-pointer"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={index === plan.blocks.length - 1}
+                                onClick={() => moveBlock(index, 1)}
+                                aria-label={`Move ${block.title} down`}
+                                className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] disabled:opacity-30 cursor-pointer"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => beginEdit(block)}
+                                aria-label={`Edit ${block.title}`}
+                                className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] cursor-pointer"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteBlock(block.id)}
+                                aria-label={`Delete ${block.title}`}
+                                className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--muted)] hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+
+                            {!block.done && (
+                              <button
+                                type="button"
+                                onClick={() => onStartBlock(block)}
+                                className={`${kindClass(block.kind)} min-h-[38px] rounded-full px-3 text-xs font-extrabold whitespace-nowrap cursor-pointer hover:brightness-95`}
+                              >
+                                {kindActionLabel(block.kind)}
+                              </button>
+                            )}
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between sm:justify-end gap-1 pl-10 sm:pl-0 shrink-0">
-                          <div className="flex items-center gap-0.5">
+                        {/* Mobile clean action row for pending blocks */}
+                        {!block.done && (
+                          <div className="flex sm:hidden items-center gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => onStartBlock(block)}
+                              className={`${kindClass(block.kind)} flex min-h-[44px] flex-1 items-center justify-center rounded-full px-4 text-xs font-extrabold whitespace-nowrap cursor-pointer hover:brightness-95`}
+                            >
+                              {kindActionLabel(block.kind)}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedActionsId((curr) =>
+                                  curr === block.id ? null : block.id
+                                )
+                              }
+                              aria-label={`More actions for ${block.title}`}
+                              aria-expanded={expandedActionsId === block.id}
+                              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border cursor-pointer transition-colors ${
+                                expandedActionsId === block.id
+                                  ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)]'
+                                  : 'border-white/85 bg-white/75 text-[var(--muted)]'
+                              }`}
+                            >
+                              <MoreHorizontal className="h-5 w-5" />
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Mobile expandable 4-button action strip */}
+                        {expandedActionsId === block.id && (
+                          <div className="grid sm:hidden grid-cols-4 gap-1.5 border-t border-[var(--ink)]/8 pt-2.5">
                             <button
                               type="button"
                               disabled={index === 0}
                               onClick={() => moveBlock(index, -1)}
-                              aria-label={`Move ${block.title} up`}
-                              className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] disabled:opacity-30 cursor-pointer"
+                              className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl bg-white/75 text-[11px] font-bold text-[var(--ink)] disabled:opacity-35 cursor-pointer"
                             >
                               <ArrowUp className="h-3.5 w-3.5" />
+                              Up
                             </button>
                             <button
                               type="button"
                               disabled={index === plan.blocks.length - 1}
                               onClick={() => moveBlock(index, 1)}
-                              aria-label={`Move ${block.title} down`}
-                              className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] disabled:opacity-30 cursor-pointer"
+                              className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl bg-white/75 text-[11px] font-bold text-[var(--ink)] disabled:opacity-35 cursor-pointer"
                             >
                               <ArrowDown className="h-3.5 w-3.5" />
+                              Down
                             </button>
                             <button
                               type="button"
-                              onClick={() => beginEdit(block)}
-                              aria-label={`Edit ${block.title}`}
-                              className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] cursor-pointer"
+                              onClick={() => {
+                                setExpandedActionsId(null);
+                                beginEdit(block);
+                              }}
+                              className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl bg-white/75 text-[11px] font-bold text-[var(--ink)] cursor-pointer"
                             >
                               <Pencil className="h-3.5 w-3.5" />
+                              Edit
                             </button>
                             <button
                               type="button"
-                              onClick={() => onDeleteBlock(block.id)}
-                              aria-label={`Delete ${block.title}`}
-                              className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--muted)] hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                              onClick={() => {
+                                setExpandedActionsId(null);
+                                onDeleteBlock(block.id);
+                              }}
+                              className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl bg-red-50/90 text-[11px] font-bold text-red-700 cursor-pointer"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
+                              Delete
                             </button>
                           </div>
-
-                          {!block.done && (
-                            <button
-                              type="button"
-                              onClick={() => onStartBlock(block)}
-                              className={`${kindClass(block.kind)} min-h-[38px] rounded-full px-3 text-xs font-extrabold whitespace-nowrap cursor-pointer hover:brightness-95`}
-                            >
-                              {kindActionLabel(block.kind)}
-                            </button>
-                          )}
-                        </div>
+                        )}
                       </div>
                     )}
                   </li>
@@ -588,12 +699,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 placeholder="Add a quick step..."
                 className="w-full min-h-[44px] rounded-full border border-white/85 bg-white/85 px-4 text-[15px] placeholder:text-[var(--muted)]/80 focus:border-[var(--accent)] focus:outline-none"
               />
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                 <select
                   value={quickKind}
                   onChange={(e) => setQuickKind(e.target.value as BlockKind)}
                   aria-label="Block type"
-                  className="min-h-[44px] flex-1 min-w-[100px] rounded-full border border-white/85 bg-white/85 px-3 text-sm font-bold"
+                  className="min-h-[44px] sm:flex-1 min-w-0 rounded-full border border-white/85 bg-white/85 px-3 text-base sm:text-sm font-bold"
                 >
                   <option value="focus">Focus</option>
                   <option value="warmup">Warm-up</option>
@@ -603,7 +714,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   value={quickMins}
                   onChange={(e) => setQuickMins(Number(e.target.value))}
                   aria-label="Duration in minutes"
-                  className="min-h-[44px] flex-1 min-w-[80px] rounded-full border border-white/85 bg-white/85 px-3 text-sm font-bold tabular-nums"
+                  className="min-h-[44px] sm:flex-1 min-w-0 rounded-full border border-white/85 bg-white/85 px-3 text-base sm:text-sm font-bold tabular-nums"
                 >
                   <option value={5}>5m</option>
                   <option value={10}>10m</option>
@@ -615,7 +726,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 </select>
                 <button
                   type="submit"
-                  className="pill-btn pill-btn-glass min-h-[44px] flex-1 sm:flex-none px-5 text-sm"
+                  className="pill-btn pill-btn-glass min-h-[44px] col-span-2 sm:flex-none px-5 text-sm"
                 >
                   <Plus className="h-4 w-4" />
                   Add step
@@ -695,7 +806,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         <button
                           type="button"
                           onClick={() => void onPromoteThought(t)}
-                          className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[var(--accent-soft)] px-3 text-xs font-extrabold text-[var(--accent)] cursor-pointer hover:brightness-95"
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[var(--accent-soft)] px-3.5 text-xs font-extrabold text-[var(--accent)] cursor-pointer hover:brightness-95"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           Add to today
@@ -704,7 +815,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onDismissThought(t.id)}
-                        className="inline-flex min-h-[34px] items-center rounded-full px-2.5 text-xs font-bold text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center rounded-full px-3 text-xs font-bold text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] cursor-pointer"
                       >
                         Dismiss
                       </button>
@@ -744,7 +855,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         <button
                           type="button"
                           onClick={() => void onPromoteLater(task)}
-                          className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[var(--accent-soft)] px-3 text-xs font-extrabold text-[var(--accent)] cursor-pointer hover:brightness-95"
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[var(--accent-soft)] px-3.5 text-xs font-extrabold text-[var(--accent)] cursor-pointer hover:brightness-95"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           Add to today
@@ -754,7 +865,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onDismissLater(task.id)}
-                          className="inline-flex min-h-[34px] items-center rounded-full px-2.5 text-xs font-bold text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center rounded-full px-3 text-xs font-bold text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] cursor-pointer"
                         >
                           Dismiss
                         </button>

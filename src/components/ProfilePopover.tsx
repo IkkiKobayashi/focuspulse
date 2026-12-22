@@ -14,6 +14,7 @@ interface ProfilePopoverProps {
   username: string;
   preferences: UserPreferences;
   anchorClassName?: string;
+  mobileSheet?: boolean;
   onClose: () => void;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   onRotateRecoveryCode: () => void;
@@ -25,6 +26,7 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
   username,
   preferences,
   anchorClassName = '',
+  mobileSheet = false,
   onClose,
   onUpdatePrefs,
   onRotateRecoveryCode,
@@ -38,7 +40,7 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
       if (e.key === 'Escape') onClose();
     };
     const onClickOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      if (!mobileSheet && ref.current && !ref.current.contains(e.target as Node)) {
         onClose();
       }
     };
@@ -48,17 +50,18 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('mousedown', onClickOutside);
     };
-  }, [open, onClose]);
+  }, [open, onClose, mobileSheet]);
 
   if (!open) return null;
 
-  return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-label="Account and appearance settings"
-      className={`glass-modal z-50 w-64 p-4 space-y-3.5 ${anchorClassName}`}
-    >
+  const content = (
+    <>
+      {mobileSheet && (
+        <div
+          className="mx-auto mb-1 h-1.5 w-10 rounded-full bg-[var(--ink)]/15"
+          aria-hidden="true"
+        />
+      )}
       <div className="flex items-center gap-2.5 pb-2.5 border-b border-[var(--ink)]/10">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-extrabold text-white">
           {username.charAt(0).toUpperCase()}
@@ -82,7 +85,9 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
                 type="button"
                 onClick={() => onUpdatePrefs({ theme: t.id })}
                 aria-pressed={active}
-                className={`flex min-h-[40px] w-full items-center justify-between rounded-xl px-2.5 text-sm font-bold cursor-pointer transition-colors ${
+                className={`flex w-full items-center justify-between rounded-xl px-2.5 text-sm font-bold cursor-pointer transition-colors ${
+                  mobileSheet ? 'min-h-[48px]' : 'min-h-[40px]'
+                } ${
                   active
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-[var(--ink)] hover:bg-black/5'
@@ -103,7 +108,11 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
       </div>
 
       <div className="space-y-1 border-t border-[var(--ink)]/10 pt-2.5">
-        <div className="flex min-h-[40px] items-center justify-between gap-2 rounded-xl px-2 hover:bg-black/5">
+        <div
+          className={`flex items-center justify-between gap-2 rounded-xl px-2 hover:bg-black/5 ${
+            mobileSheet ? 'min-h-[48px]' : 'min-h-[40px]'
+          }`}
+        >
           <label className="flex flex-1 cursor-pointer items-center gap-2 text-sm font-bold text-[var(--ink)]">
             {preferences.soundEnabled ? (
               <Volume2 className="h-4 w-4 text-[var(--accent)]" />
@@ -115,20 +124,26 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
               type="checkbox"
               checked={preferences.soundEnabled}
               onChange={(e) => onUpdatePrefs({ soundEnabled: e.target.checked })}
-              className="ml-auto h-4 w-4 cursor-pointer"
+              className="ml-auto h-5 w-5 cursor-pointer"
               style={{ accentColor: 'var(--accent)' }}
             />
           </label>
           <button
             type="button"
             onClick={() => playGentleChime()}
-            className="rounded-full bg-white/85 px-2.5 py-1 text-[11px] font-extrabold text-[var(--accent)] hover:bg-white cursor-pointer"
+            className={`rounded-full bg-white/85 px-3 text-xs font-extrabold text-[var(--accent)] hover:bg-white cursor-pointer ${
+              mobileSheet ? 'min-h-[44px]' : 'py-1 text-[11px]'
+            }`}
           >
             Test
           </button>
         </div>
 
-        <label className="flex min-h-[40px] cursor-pointer items-center justify-between rounded-xl px-2 text-sm font-bold hover:bg-black/5">
+        <label
+          className={`flex cursor-pointer items-center justify-between rounded-xl px-2 text-sm font-bold hover:bg-black/5 ${
+            mobileSheet ? 'min-h-[48px]' : 'min-h-[40px]'
+          }`}
+        >
           <span className="flex items-center gap-2 text-[var(--ink)]">
             <Sparkles className="h-4 w-4 text-[var(--accent)]" />
             <span>Reduce effects</span>
@@ -137,7 +152,7 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
             type="checkbox"
             checked={preferences.reduceEffects}
             onChange={(e) => onUpdatePrefs({ reduceEffects: e.target.checked })}
-            className="h-4 w-4 cursor-pointer"
+            className="h-5 w-5 cursor-pointer"
             style={{ accentColor: 'var(--accent)' }}
           />
         </label>
@@ -146,8 +161,13 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
       <div className="space-y-1 border-t border-[var(--ink)]/10 pt-2">
         <button
           type="button"
-          onClick={onRotateRecoveryCode}
-          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-sm font-bold text-[var(--ink)] hover:bg-black/5 cursor-pointer"
+          onClick={() => {
+            if (mobileSheet) onClose();
+            onRotateRecoveryCode();
+          }}
+          className={`flex w-full items-center gap-2.5 rounded-xl px-3 text-sm font-bold text-[var(--ink)] hover:bg-black/5 cursor-pointer ${
+            mobileSheet ? 'min-h-[48px]' : 'min-h-[40px]'
+          }`}
         >
           <KeyRound className="h-4 w-4 text-[var(--accent)]" />
           <span>New recovery code</span>
@@ -155,13 +175,50 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
 
         <button
           type="button"
-          onClick={onLogout}
-          className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-sm font-bold text-red-700 hover:bg-red-50 cursor-pointer"
+          onClick={() => {
+            if (mobileSheet) onClose();
+            onLogout();
+          }}
+          className={`flex w-full items-center gap-2.5 rounded-xl px-3 text-sm font-bold text-red-700 hover:bg-red-50 cursor-pointer ${
+            mobileSheet ? 'min-h-[48px]' : 'min-h-[42px]'
+          }`}
         >
           <LogOut className="h-4 w-4" />
           <span>Log out</span>
         </button>
       </div>
+    </>
+  );
+
+  if (mobileSheet) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-end bg-black/25 backdrop-blur-[2px]"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          ref={ref}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Account and appearance settings"
+          className="glass-modal sheet-up w-full max-h-[85dvh] overflow-y-auto rounded-t-[28px] rounded-b-none p-5 mobile-sheet-pb space-y-3.5"
+        >
+          {content}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-label="Account and appearance settings"
+      className={`glass-modal z-50 w-64 p-4 space-y-3.5 ${anchorClassName}`}
+    >
+      {content}
     </div>
   );
 };

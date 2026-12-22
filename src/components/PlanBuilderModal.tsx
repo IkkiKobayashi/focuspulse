@@ -85,8 +85,12 @@ export const PlanBuilderModal: React.FC<PlanBuilderModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="plan-builder-title"
-        className="glass-modal rise-in w-full max-w-[600px] max-h-[92vh] overflow-y-auto rounded-b-none sm:rounded-b-[28px] p-5 sm:p-6 space-y-5"
+        className="glass-modal sheet-up w-full max-w-[600px] max-h-[90dvh] overflow-y-auto rounded-b-none sm:rounded-b-[28px] p-5 mobile-sheet-pb sm:p-6 space-y-5"
       >
+        <div
+          className="mx-auto -mt-1 mb-1 h-1.5 w-10 rounded-full bg-[var(--ink)]/15 sm:hidden"
+          aria-hidden="true"
+        />
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <PaceBuddy mood={energy} size={52} className="shrink-0" />
@@ -164,7 +168,7 @@ export const PlanBuilderModal: React.FC<PlanBuilderModalProps> = ({
               <button
                 type="button"
                 onClick={() => onChangeBrainDump(SAMPLE_DUMPS[energy])}
-                className="text-xs font-extrabold text-[var(--accent)] hover:underline cursor-pointer min-h-[32px] px-1"
+                className="text-xs font-extrabold text-[var(--accent)] hover:underline cursor-pointer min-h-[44px] px-2 -my-2"
               >
                 Load sample
               </button>
@@ -175,7 +179,7 @@ export const PlanBuilderModal: React.FC<PlanBuilderModalProps> = ({
               value={brainDump}
               onChange={(e) => onChangeBrainDump(e.target.value)}
               placeholder="List tasks separated by commas or new lines, e.g. Review notes, finish API helper, stretch"
-              className="w-full rounded-2xl border border-white/90 bg-white/85 p-3.5 text-[15px] placeholder:text-[var(--muted)]/80 focus:border-[var(--accent)] focus:outline-none"
+              className="w-full rounded-2xl border border-white/90 bg-white/85 p-3.5 text-base sm:text-[15px] placeholder:text-[var(--muted)]/80 focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
 

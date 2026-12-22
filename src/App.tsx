@@ -131,6 +131,17 @@ export function App() {
     }
   }, [timerRunning, secondsLeft, justFinished]);
 
+  // Lock background scroll while a modal or bottom sheet is open
+  useEffect(() => {
+    if (builderOpen || coachOpen || mobileProfileOpen) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prev;
+      };
+    }
+  }, [builderOpen, coachOpen, mobileProfileOpen]);
+
   const refreshPlansList = useCallback(async () => {
     const res = await fetch('/api/plans');
     if (res.ok) {
@@ -817,11 +828,15 @@ export function App() {
   const sidebarPct = sidebarTotal > 0 ? Math.round((sidebarDone / sidebarTotal) * 100) : 0;
 
   return (
-    <div className={`min-h-screen relative pb-mobile-nav ${prefs.reduceEffects ? 'reduce-effects' : ''}`}>
+    <div
+      className={`min-h-screen relative ${
+        showMiniTimer ? 'pb-mobile-nav-timer' : 'pb-mobile-nav'
+      } ${prefs.reduceEffects ? 'reduce-effects' : ''}`}
+    >
       {!zenMode && <DeskBackdropArt companionMood={buddyMood} />}
 
       <div
-        className={`relative z-10 mx-auto px-4 py-5 sm:px-6 ${
+        className={`relative z-10 mx-auto px-3.5 py-4 sm:px-6 sm:py-5 ${
           zenMode && tab === 'timer'
             ? 'max-w-[740px]'
             : 'max-w-[1160px] md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-6'
@@ -958,61 +973,64 @@ export function App() {
         )}
 
         {/* Main Workspace */}
-        <main className="min-w-0 space-y-5">
+        <main className="min-w-0 space-y-4 sm:space-y-5">
           {/* Header (hidden in Zen mode) */}
           {!(zenMode && tab === 'timer') && (
-            <header className="flex items-start sm:items-center justify-between gap-3 px-1">
-              <div className="min-w-0 flex-1">
-                <h1 className="font-display text-2xl sm:text-[26px] font-black leading-tight text-[var(--ink)] break-words">
-                  {getGreeting(now)}, {user.username}
-                </h1>
-                <p className="text-sm font-bold text-[var(--muted)]">{formatDisplayDate(now)}</p>
-              </div>
+            <>
+              {/* Dedicated Mobile Top Brand Bar */}
+              <div className="flex md:hidden items-center justify-between gap-2 px-0.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <PaceBuddy mood={buddyMood} size={34} className="shrink-0" />
+                  <span className="font-display text-xl font-black tracking-tight text-[var(--ink)]">
+                    Pace
+                  </span>
+                </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setCoachOpen(true)}
-                  aria-label="Open Pace Coach"
-                  className="md:hidden pill-btn pill-btn-glass min-h-[44px] px-3 text-sm"
-                >
-                  <Sparkles className="h-4 w-4 text-[var(--accent)]" />
-                </button>
-                {tab === 'today' && (
+                <div className="flex items-center gap-2 shrink-0">
+                  {tab === 'today' && (
+                    <button
+                      type="button"
+                      onClick={() => setBuilderOpen(true)}
+                      className="pill-btn pill-btn-primary min-h-[44px] px-3.5 text-sm"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Plan
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setBuilderOpen(true)}
-                    className="pill-btn pill-btn-primary min-h-[44px] px-4 text-sm"
-                  >
-                    <Plus className="h-4 w-4" />
-                    New plan
-                  </button>
-                )}
-
-                {/* Mobile-only compact profile/settings popover trigger */}
-                <div className="relative md:hidden">
-                  <button
-                    type="button"
-                    onClick={() => setMobileProfileOpen((o) => !o)}
+                    onClick={() => setMobileProfileOpen(true)}
                     aria-label="Open account and theme settings"
                     aria-expanded={mobileProfileOpen}
                     className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-black text-white shadow-sm cursor-pointer"
                   >
                     {user.username.charAt(0).toUpperCase()}
                   </button>
-                  <ProfilePopover
-                    open={mobileProfileOpen}
-                    username={user.username}
-                    preferences={prefs}
-                    anchorClassName="absolute right-0 top-13"
-                    onClose={() => setMobileProfileOpen(false)}
-                    onUpdatePrefs={handleUpdatePrefs}
-                    onRotateRecoveryCode={() => void handleRotateRecoveryCode()}
-                    onLogout={handleLogout}
-                  />
                 </div>
               </div>
-            </header>
+
+              <header className="flex items-center justify-between gap-3 px-0.5 sm:px-1">
+                <div className="min-w-0 flex-1">
+                  <h1 className="font-display text-[22px] sm:text-[26px] font-black leading-tight text-[var(--ink)] break-words">
+                    {getGreeting(now)}, {user.username}
+                  </h1>
+                  <p className="text-sm font-bold text-[var(--muted)]">{formatDisplayDate(now)}</p>
+                </div>
+
+                <div className="hidden md:flex items-center gap-2 shrink-0">
+                  {tab === 'today' && (
+                    <button
+                      type="button"
+                      onClick={() => setBuilderOpen(true)}
+                      className="pill-btn pill-btn-primary min-h-[44px] px-4 text-sm"
+                    >
+                      <Plus className="h-4 w-4" />
+                      New plan
+                    </button>
+                  )}
+                </div>
+              </header>
+            </>
           )}
 
           {recoveryCodeBanner && (
@@ -1162,18 +1180,18 @@ export function App() {
 
       {/* Persistent Floating Mini-Timer Pill when navigating away while active */}
       {showMiniTimer && activeBlock && (
-        <div className="fixed bottom-24 right-4 md:bottom-6 md:right-6 z-40 glass-modal flex items-center gap-2.5 rounded-full py-2 pl-2.5 pr-2 max-w-[300px]">
+        <div className="mini-timer-pos fixed z-40 glass-modal flex items-center gap-2.5 rounded-full py-2 pl-2.5 pr-2">
           <button
             type="button"
             onClick={() => setTab('timer')}
-            className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
           >
             <PaceBuddy mood={timerRunning ? 'focused' : energy} size={34} className="shrink-0" />
             <div className="min-w-0">
               <p className="font-display text-base font-black leading-none tabular-nums text-[var(--ink)]">
                 {formatTimer(secondsLeft)}
               </p>
-              <p className="truncate text-[11px] font-bold text-[var(--muted)] mt-0.5">
+              <p className="truncate text-xs font-bold text-[var(--muted)] mt-0.5">
                 {activeBlock.title}
               </p>
             </div>
@@ -1182,12 +1200,24 @@ export function App() {
             type="button"
             onClick={() => setTimerRunning((r) => !r)}
             aria-label={timerRunning ? 'Pause timer' : 'Resume timer'}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-white cursor-pointer"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-white cursor-pointer"
           >
             {timerRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
           </button>
         </div>
       )}
+
+      {/* Mobile Account & Appearance Bottom Sheet */}
+      <ProfilePopover
+        open={mobileProfileOpen}
+        username={user.username}
+        preferences={prefs}
+        mobileSheet
+        onClose={() => setMobileProfileOpen(false)}
+        onUpdatePrefs={handleUpdatePrefs}
+        onRotateRecoveryCode={() => void handleRotateRecoveryCode()}
+        onLogout={handleLogout}
+      />
 
       {/* Plan Builder Modal */}
       <PlanBuilderModal
@@ -1215,48 +1245,77 @@ export function App() {
       {!(zenMode && tab === 'timer') && (
         <nav
           aria-label="Mobile navigation"
-          className="md:hidden fixed bottom-3 left-3 right-3 z-30 glass-sheet flex h-16 items-center justify-around px-2"
-          style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+          className="md:hidden fixed left-3 right-3 z-30 glass-sheet flex min-h-[64px] items-center gap-1 p-1.5"
+          style={{ bottom: 'calc(12px + env(safe-area-inset-bottom))' }}
         >
           <button
             type="button"
+            aria-current={tab === 'today' ? 'page' : undefined}
             onClick={() => {
               setZenMode(false);
               setTab('today');
             }}
-            className={`flex min-h-[44px] min-w-[82px] items-center justify-center gap-1.5 rounded-full px-3 text-sm font-extrabold cursor-pointer ${
-              tab === 'today' ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--ink)]'
+            className={`flex flex-1 min-h-[50px] flex-col items-center justify-center gap-0.5 rounded-[18px] px-1 text-[11px] font-extrabold cursor-pointer transition-colors ${
+              tab === 'today' && !coachOpen
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--ink)]'
             }`}
           >
-            <Sun className="h-4 w-4" />
+            <Sun className="h-[18px] w-[18px]" />
             <span>Today</span>
           </button>
 
           <button
             type="button"
+            aria-current={tab === 'timer' ? 'page' : undefined}
             onClick={() => setTab('timer')}
-            className={`flex min-h-[44px] min-w-[82px] items-center justify-center gap-1.5 rounded-full px-3 text-sm font-extrabold cursor-pointer ${
-              tab === 'timer' ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--ink)]'
+            className={`relative flex flex-1 min-h-[50px] flex-col items-center justify-center gap-0.5 rounded-[18px] px-1 text-[11px] font-extrabold cursor-pointer transition-colors ${
+              tab === 'timer' && !coachOpen
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--ink)]'
             }`}
           >
-            <Clock className="h-4 w-4" />
-            <span className="tabular-nums">
+            <span className="relative flex items-center justify-center">
+              <Clock className="h-[18px] w-[18px]" />
+              {timerRunning && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--accent)]"
+                />
+              )}
+            </span>
+            <span className="tabular-nums whitespace-nowrap">
               {timerRunning ? formatTimer(secondsLeft) : 'Timer'}
             </span>
           </button>
 
           <button
             type="button"
+            aria-current={tab === 'history' ? 'page' : undefined}
             onClick={() => {
               setZenMode(false);
               setTab('history');
             }}
-            className={`flex min-h-[44px] min-w-[82px] items-center justify-center gap-1.5 rounded-full px-3 text-sm font-extrabold cursor-pointer ${
-              tab === 'history' ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--ink)]'
+            className={`flex flex-1 min-h-[50px] flex-col items-center justify-center gap-0.5 rounded-[18px] px-1 text-[11px] font-extrabold cursor-pointer transition-colors ${
+              tab === 'history' && !coachOpen
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--ink)]'
             }`}
           >
-            <History className="h-4 w-4" />
+            <History className="h-[18px] w-[18px]" />
             <span>Plans</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCoachOpen(true)}
+            aria-expanded={coachOpen}
+            className={`flex flex-1 min-h-[50px] flex-col items-center justify-center gap-0.5 rounded-[18px] px-1 text-[11px] font-extrabold cursor-pointer transition-colors ${
+              coachOpen ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--ink)]'
+            }`}
+          >
+            <Sparkles className={`h-[18px] w-[18px] ${coachOpen ? '' : 'text-[var(--accent)]'}`} />
+            <span>Coach</span>
           </button>
         </nav>
       )}

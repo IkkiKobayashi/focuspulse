@@ -44,7 +44,9 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    window.setTimeout(() => inputRef.current?.focus(), 60);
+    if (window.matchMedia('(min-width: 640px)').matches) {
+      window.setTimeout(() => inputRef.current?.focus(), 60);
+    }
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
@@ -124,8 +126,13 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="coach-title"
-        className="glass-modal rise-in flex h-[86vh] sm:h-full w-full sm:max-w-[410px] flex-col rounded-b-none sm:rounded-r-none sm:rounded-l-[28px] overflow-hidden"
+        className="glass-modal sheet-up flex h-[88dvh] sm:h-full w-full sm:max-w-[410px] flex-col rounded-b-none sm:rounded-r-none sm:rounded-l-[28px] overflow-hidden"
       >
+        {/* Mobile grabber handle */}
+        <div
+          className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-[var(--ink)]/15 sm:hidden"
+          aria-hidden="true"
+        />
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-[var(--ink)]/10 p-4">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -149,7 +156,7 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                   setErrorMsg(null);
                 }}
                 aria-label="Clear chat"
-                className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] cursor-pointer"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -158,7 +165,7 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close Pace Coach"
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-white/75 text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/75 text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
@@ -178,7 +185,7 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                     key={prompt}
                     type="button"
                     onClick={() => void sendMessage(prompt)}
-                    className="min-h-[40px] rounded-full border border-white/85 bg-white/80 px-3.5 py-1.5 text-left text-xs font-extrabold text-[var(--ink)] hover:bg-white cursor-pointer"
+                    className="min-h-[44px] rounded-full border border-white/85 bg-white/80 px-3.5 py-2 text-left text-xs font-extrabold text-[var(--ink)] hover:bg-white cursor-pointer"
                   >
                     {prompt}
                   </button>
@@ -244,7 +251,7 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
             e.preventDefault();
             void sendMessage(input);
           }}
-          className="border-t border-[var(--ink)]/10 p-3.5 flex items-center gap-2"
+          className="border-t border-[var(--ink)]/10 p-3.5 mobile-sheet-pb flex items-center gap-2"
         >
           <label htmlFor="coach-input" className="sr-only">
             Message Pace Coach
@@ -257,7 +264,7 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="e.g. Add a 10m break..."
-            className="min-w-0 flex-1 min-h-[44px] rounded-full border border-white/90 bg-white/90 px-4 text-sm font-bold focus:border-[var(--accent)] focus:outline-none"
+            className="min-w-0 flex-1 min-h-[44px] rounded-full border border-white/90 bg-white/90 px-4 text-base sm:text-sm font-bold focus:border-[var(--accent)] focus:outline-none"
           />
           <button
             type="submit"

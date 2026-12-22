@@ -110,11 +110,13 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onDone }
                 id="reset-username"
                 type="text"
                 autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Your username"
-                className="w-full min-h-[46px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-4 text-[15px] focus:border-[var(--accent)] focus:outline-none"
+                className="w-full min-h-[48px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-4 text-base sm:text-[15px] focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
           </div>
@@ -135,7 +137,7 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onDone }
                 value={recoveryCode}
                 onChange={(e) => setRecoveryCode(e.target.value)}
                 placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
-                className="w-full min-h-[46px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-4 text-[15px] font-bold tracking-wider uppercase focus:border-[var(--accent)] focus:outline-none"
+                className="w-full min-h-[48px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-4 text-base sm:text-[15px] font-bold tracking-wider uppercase focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
           </div>
@@ -157,13 +159,13 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onDone }
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Create a new password"
-                className="w-full min-h-[46px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-12 text-[15px] focus:border-[var(--accent)] focus:outline-none"
+                className="w-full min-h-[48px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-12 text-base sm:text-[15px] focus:border-[var(--accent)] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((s) => !s)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-1.5 flex h-10 w-10 items-center justify-center rounded-full text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+                className="absolute right-1 flex h-11 w-11 items-center justify-center rounded-full text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -203,7 +205,7 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onDone }
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 text-sm font-extrabold text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 text-sm font-extrabold text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to sign in
