@@ -634,7 +634,7 @@ export function createApp(dbPath?: string): { app: Express; db: DatabaseSync } {
   });
 
   const distDir = path.join(process.cwd(), 'dist');
-  if (fs.existsSync(distDir)) {
+  if (!process.env.VERCEL && fs.existsSync(distDir)) {
     app.use(express.static(distDir));
     app.get('/{*splat}', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));

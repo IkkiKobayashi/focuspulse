@@ -87,7 +87,10 @@ function shortWeekday(iso: string): string {
 }
 
 export function createDatabase(dbPath?: string): DatabaseSync {
-  const resolved = dbPath ?? process.env.DB_PATH ?? path.join(process.cwd(), 'data', 'focuspulse.db');
+  const defaultPath = process.env.VERCEL
+    ? path.join('/tmp', 'pace.db')
+    : path.join(process.cwd(), 'data', 'focuspulse.db');
+  const resolved = dbPath ?? process.env.DB_PATH ?? defaultPath;
   if (resolved !== ':memory:') {
     fs.mkdirSync(path.dirname(resolved), { recursive: true });
   }
