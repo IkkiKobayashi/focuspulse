@@ -50,6 +50,12 @@ export interface ParkedThought {
   createdAt: string;
 }
 
+export interface LaterTask {
+  id: number;
+  title: string;
+  durationMinutes: number;
+}
+
 export interface StarterTemplate {
   id: string;
   title: string;

@@ -2,11 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronUp,
   Clock,
+  Copy,
   History,
+  KeyRound,
   Pause,
   Play,
   Plus,
   Sun,
+  X,
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
 import { FocusTimerView } from './components/FocusTimerView';
@@ -20,6 +23,7 @@ import type {
   BlockKind,
   EnergyLevel,
   FocusPlan,
+  LaterTask,
   ParkedThought,
   StarterTemplate,
   StreakSummary,
@@ -70,6 +74,9 @@ export function App() {
   const [templates, setTemplates] = useState<StarterTemplate[]>([]);
   const [streak, setStreak] = useState<StreakSummary | null>(null);
   const [thoughts, setThoughts] = useState<ParkedThought[]>([]);
+  const [laterTasks, setLaterTasks] = useState<LaterTask[]>([]);
+  const [recoveryCodeBanner, setRecoveryCodeBanner] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -147,10 +154,12 @@ export function App() {
         plan: FocusPlan | null;
         streak: StreakSummary;
         thoughts?: ParkedThought[];
+        laterTasks?: LaterTask[];
       };
       setPlan(todayData.plan);
       setStreak(todayData.streak);
       setThoughts(todayData.thoughts ?? []);
+      setLaterTasks(todayData.laterTasks ?? []);
 
       if (todayData.plan) {
         setEnergy(todayData.plan.energy);
@@ -565,6 +574,57 @@ export function App() {
     await handleDismissThought(thought.id);
   };
 
+  const handleDismissLater = async (taskId: number) => {
+    setLaterTasks((prev) => prev.filter((t) => t.id !== taskId));
+    try {
+      await fetch(`/api/later/${taskId}`, { method: 'DELETE' });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handlePromoteLater = async (task: LaterTask) => {
+    await handleQuickAdd(task.title, task.durationMinutes || 15, 'focus');
+    await handleDismissLater(task.id);
+  };
+
+  const handleCarryOver = async (keepIds: number[]) => {
+    if (!plan) return;
+    try {
+      const res = await fetch(`/api/plans/${plan.id}/carry-over`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keepIds, startLabel: formatClock(new Date()) }),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        plan: FocusPlan;
+        streak: StreakSummary;
+        laterTasks: LaterTask[];
+      };
+      setPlan(data.plan);
+      setStreak(data.streak);
+      setLaterTasks(data.laterTasks);
+      await refreshPlansList();
+    } catch {
+      setErrorMsg('Could not carry over unfinished tasks.');
+    }
+  };
+
+  const handleRotateRecoveryCode = async () => {
+    setProfileOpen(false);
+    setMobileProfileOpen(false);
+    try {
+      const res = await fetch('/api/auth/recovery-code', { method: 'POST' });
+      if (!res.ok) return;
+      const data = (await res.json()) as { recoveryCode: string };
+      setCopiedCode(false);
+      setRecoveryCodeBanner(data.recoveryCode);
+    } catch {
+      setErrorMsg('Could not generate a new recovery code.');
+    }
+  };
+
   const handleUseTemplate = async (templateId: string) => {
     try {
       const res = await fetch('/api/plans/template', {
@@ -683,6 +743,8 @@ export function App() {
     setPlan(null);
     setRecentPlans([]);
     setThoughts([]);
+    setLaterTasks([]);
+    setRecoveryCodeBanner(null);
     setStreak(null);
     setTimerRunning(false);
     setJustFinished(false);
@@ -702,9 +764,13 @@ export function App() {
     return (
       <AuthScreen
         initialMode={initialMode}
-        onAuthenticated={(u) => {
+        onAuthenticated={(u, recoveryCode) => {
           setUser(u);
           if (u.preferences) setPrefs(u.preferences);
+          if (recoveryCode) {
+            setCopiedCode(false);
+            setRecoveryCodeBanner(recoveryCode);
+          }
         }}
       />
     );
@@ -713,6 +779,21 @@ export function App() {
   const now = new Date();
   const buddyMood = justFinished ? 'celebrate' : timerRunning ? 'focused' : energy;
   const showMiniTimer = tab !== 'timer' && timerInProgress && activeBlock;
+
+  const isPlanFromEarlierDay = (p: FocusPlan | null): boolean => {
+    if (!p) return false;
+    const planDate = new Date(p.createdAt);
+    if (Number.isNaN(planDate.getTime())) return false;
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    return planDate.getTime() < startOfToday.getTime();
+  };
+
+  const carryOverBlocks =
+    plan && isPlanFromEarlierDay(plan) ? plan.blocks.filter((b) => !b.done) : [];
+  const sidebarDone = plan ? plan.blocks.filter((b) => b.done).length : 0;
+  const sidebarTotal = plan ? plan.blocks.length : 0;
+  const sidebarPct = sidebarTotal > 0 ? Math.round((sidebarDone / sidebarTotal) * 100) : 0;
 
   return (
     <div className={`min-h-screen relative pb-mobile-nav ${prefs.reduceEffects ? 'reduce-effects' : ''}`}>
@@ -792,7 +873,30 @@ export function App() {
             </div>
 
             {/* Consolidated Profile, Themes, Reduce Effects & Log out */}
-            <div className="relative border-t border-[var(--ink)]/10 pt-3">
+            <div className="relative border-t border-[var(--ink)]/10 pt-3 space-y-2.5">
+              {sidebarTotal > 0 && (
+                <div className="px-2 space-y-1">
+                  <div className="flex justify-between text-[11px] font-extrabold text-[var(--muted)] tabular-nums">
+                    <span>Today</span>
+                    <span>
+                      {sidebarDone}/{sidebarTotal} done
+                    </span>
+                  </div>
+                  <div
+                    className="h-1.5 w-full overflow-hidden rounded-full"
+                    style={{ backgroundColor: 'var(--accent-ring)' }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-[width] duration-300"
+                      style={{
+                        width: `${sidebarPct}%`,
+                        backgroundColor: sidebarPct === 100 ? 'var(--done)' : 'var(--accent)',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
               <ProfilePopover
                 open={profileOpen}
                 username={user.username}
@@ -800,6 +904,7 @@ export function App() {
                 anchorClassName="absolute bottom-14 left-0"
                 onClose={() => setProfileOpen(false)}
                 onUpdatePrefs={handleUpdatePrefs}
+                onRotateRecoveryCode={() => void handleRotateRecoveryCode()}
                 onLogout={handleLogout}
               />
               <button
@@ -864,11 +969,54 @@ export function App() {
                     anchorClassName="absolute right-0 top-13"
                     onClose={() => setMobileProfileOpen(false)}
                     onUpdatePrefs={handleUpdatePrefs}
+                    onRotateRecoveryCode={() => void handleRotateRecoveryCode()}
                     onLogout={handleLogout}
                   />
                 </div>
               </div>
             </header>
+          )}
+
+          {recoveryCodeBanner && (
+            <div
+              role="status"
+              className="glass-sheet p-4 border-[var(--warmup-border)] flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--warmup-bg)] text-[var(--warmup-fg)]">
+                  <KeyRound className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[var(--ink)]">
+                    Save your recovery code (shown once)
+                  </p>
+                  <p className="text-sm font-black tracking-wider text-[var(--accent)] tabular-nums break-all">
+                    {recoveryCodeBanner}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(recoveryCodeBanner);
+                    setCopiedCode(true);
+                  }}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-xs font-extrabold text-white cursor-pointer"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  {copiedCode ? 'Copied' : 'Copy'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecoveryCodeBanner(null)}
+                  aria-label="Dismiss recovery code"
+                  className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-black/5 text-[var(--muted)] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
           )}
 
           {errorMsg && (
@@ -947,6 +1095,8 @@ export function App() {
               plan={plan}
               streak={streak}
               thoughts={thoughts}
+              laterTasks={laterTasks}
+              carryOverBlocks={carryOverBlocks}
               activeBlock={activeBlock}
               timerRunning={timerRunning}
               timerInProgress={timerInProgress}
@@ -964,6 +1114,9 @@ export function App() {
               onQuickAdd={handleQuickAdd}
               onPromoteThought={handlePromoteThought}
               onDismissThought={(id) => void handleDismissThought(id)}
+              onConfirmCarryOver={(ids) => void handleCarryOver(ids)}
+              onPromoteLater={handlePromoteLater}
+              onDismissLater={(id) => void handleDismissLater(id)}
             />
           )}
         </main>

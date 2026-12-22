@@ -1,13 +1,41 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Request } from 'express';
 
 const SESSION_COOKIE_NAME = 'pace_session';
 const LEGACY_SESSION_COOKIE_NAME = 'focuspulse_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
-function getSessionSecret(): string {
-  return process.env.SESSION_SECRET?.trim() || 'focuspulse-dev-local-secret-change-in-prod';
+let cachedSecret: string | null = null;
+
+export function getSessionSecret(): string {
+  if (cachedSecret) return cachedSecret;
+  const fromEnv = process.env.SESSION_SECRET?.trim();
+  if (fromEnv) return (cachedSecret = fromEnv);
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('SESSION_SECRET must be set in production.');
+  }
+  const file = path.join(process.cwd(), 'data', '.session-secret');
+  try {
+    cachedSecret = fs.readFileSync(file, 'utf8').trim();
+  } catch {
+    cachedSecret = crypto.randomBytes(32).toString('hex');
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, cachedSecret, { mode: 0o600 });
+    } catch {
+      // Keep secret in memory only if disk write fails
+    }
+  }
+  return cachedSecret;
 }
+
+export const newRecoveryCode = (): string =>
+  (crypto.randomBytes(10).toString('hex').toUpperCase().match(/.{5}/g) ?? []).join('-');
+
+export const normalizeRecoveryCode = (code: string): string =>
+  code.replace(/[^a-z0-9]/gi, '').toUpperCase();
 
 export interface PasswordCheckResult {
   valid: boolean;

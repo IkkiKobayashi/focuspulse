@@ -4,6 +4,13 @@ dist-server
 data/*.db
 data/*.db-wal
 data/*.db-shm
+data/.session-secret
 .env
 .env.local
 coverage
+*.patch
+*.log
+.DS_Store
+Thumbs.db
+.vscode
+.idea

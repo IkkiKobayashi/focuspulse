@@ -1,15 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Eye, EyeOff, Lock, User } from 'lucide-react';
 import type { AuthUser } from '../types';
+import { ForgotPassword } from './ForgotPassword';
 import { DeskBackdropArt, PaceBuddy } from './Mascot';
 
 interface AuthScreenProps {
   initialMode: 'login' | 'register';
-  onAuthenticated: (user: AuthUser) => void;
+  onAuthenticated: (user: AuthUser, recoveryCode?: string) => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthenticated }) => {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const [forgot, setForgot] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -58,20 +60,33 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: username.trim(), password }),
       });
-      const data = (await res.json()) as { user?: AuthUser; error?: string };
+      const data = (await res.json()) as {
+        user?: AuthUser;
+        recoveryCode?: string;
+        error?: string;
+      };
       if (!res.ok || !data.user) {
         throw new Error(data.error ?? 'Authentication failed.');
       }
       if (window.location.pathname !== '/') {
         window.history.pushState(null, '', '/');
       }
-      onAuthenticated(data.user);
+      onAuthenticated(data.user, data.recoveryCode);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
       setSubmitting(false);
     }
   };
+
+  if (forgot) {
+    return (
+      <ForgotPassword
+        onBack={() => setForgot(false)}
+        onDone={(user, code) => onAuthenticated(user, code)}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen relative flex items-center justify-center px-4 py-8 sm:py-10">
@@ -277,6 +292,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
                 ? 'Start using Pace'
                 : 'Sign in'}
             </button>
+
+            {mode === 'login' && (
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => setForgot(true)}
+                  className="text-xs font-extrabold text-[var(--muted)] hover:text-[var(--accent)] hover:underline cursor-pointer min-h-[32px] px-2"
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
           </form>
         </section>
       </div>

@@ -17,8 +17,17 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { BlockKind, EnergyLevel, FocusPlan, ParkedThought, StreakSummary, TimeboxBlock } from '../types';
+import type {
+  BlockKind,
+  EnergyLevel,
+  FocusPlan,
+  LaterTask,
+  ParkedThought,
+  StreakSummary,
+  TimeboxBlock,
+} from '../types';
 import { formatMinutesLabel, formatTimer } from '../utils/time';
+import { CarryOver } from './CarryOver';
 import { PaceBuddy } from './Mascot';
 
 function kindLabel(kind: BlockKind): string {
@@ -43,6 +52,8 @@ interface TodayViewProps {
   plan: FocusPlan | null;
   streak: StreakSummary | null;
   thoughts: ParkedThought[];
+  laterTasks?: LaterTask[];
+  carryOverBlocks?: TimeboxBlock[];
   activeBlock: TimeboxBlock | null;
   timerRunning: boolean;
   timerInProgress: boolean;
@@ -60,12 +71,17 @@ interface TodayViewProps {
   onQuickAdd: (title: string, durationMinutes: number, kind: BlockKind) => Promise<void>;
   onPromoteThought: (thought: ParkedThought) => Promise<void>;
   onDismissThought: (thoughtId: number) => void;
+  onConfirmCarryOver?: (keepIds: number[]) => void;
+  onPromoteLater?: (task: LaterTask) => Promise<void>;
+  onDismissLater?: (taskId: number) => void;
 }
 
 export const TodayView: React.FC<TodayViewProps> = ({
   plan,
   streak,
   thoughts,
+  laterTasks = [],
+  carryOverBlocks = [],
   activeBlock,
   timerRunning,
   timerInProgress,
@@ -83,6 +99,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onQuickAdd,
   onPromoteThought,
   onDismissThought,
+  onConfirmCarryOver,
+  onPromoteLater,
+  onDismissLater,
 }) => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -156,6 +175,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
   return (
     <div className="space-y-5 rise-in">
+      {carryOverBlocks.length > 0 && onConfirmCarryOver && (
+        <CarryOver blocks={carryOverBlocks} onConfirm={onConfirmCarryOver} />
+      )}
+
       {/* Hero Active Block Card — focal point above the fold */}
       <section className="glass-sheet p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5 sm:gap-4">
@@ -685,6 +708,57 @@ export const TodayView: React.FC<TodayViewProps> = ({
                       >
                         Dismiss
                       </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {/* Later list (from unfinished carry-over blocks) */}
+          {laterTasks.length > 0 && (
+            <section className="glass-sheet p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-[var(--accent)]" />
+                <h3 className="font-display text-base font-black text-[var(--ink)]">
+                  Later ({laterTasks.length})
+                </h3>
+              </div>
+              <p className="text-xs text-[var(--muted)]">
+                Tasks you set aside from an earlier day.
+              </p>
+              <ul className="space-y-2">
+                {laterTasks.map((task) => (
+                  <li
+                    key={task.id}
+                    className="rounded-2xl border border-white/85 bg-white/75 p-3 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-[var(--ink)]">{task.title}</p>
+                      <span className="shrink-0 text-xs font-bold text-[var(--muted)] tabular-nums">
+                        {formatMinutesLabel(task.durationMinutes)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {plan && onPromoteLater && (
+                        <button
+                          type="button"
+                          onClick={() => void onPromoteLater(task)}
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[var(--accent-soft)] px-3 text-xs font-extrabold text-[var(--accent)] cursor-pointer hover:brightness-95"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Add to today
+                        </button>
+                      )}
+                      {onDismissLater && (
+                        <button
+                          type="button"
+                          onClick={() => onDismissLater(task.id)}
+                          className="inline-flex min-h-[34px] items-center rounded-full px-2.5 text-xs font-bold text-[var(--muted)] hover:bg-black/5 hover:text-[var(--ink)] cursor-pointer"
+                        >
+                          Dismiss
+                        </button>
+                      )}
                     </div>
                   </li>
                 ))}

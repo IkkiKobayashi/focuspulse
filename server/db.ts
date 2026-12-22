@@ -7,6 +7,7 @@ import type {
   DayDot,
   EnergyLevel,
   FocusPlan,
+  LaterTask,
   ParkedThought,
   StreakSummary,
   ThemeId,
@@ -18,6 +19,7 @@ interface UserRow {
   id: number;
   username: string;
   password_hash: string;
+  recovery_hash?: string | null;
   theme?: string;
   reduce_effects?: number;
   sound_enabled?: number;
@@ -99,6 +101,7 @@ export function createDatabase(dbPath?: string): DatabaseSync {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT NOT NULL UNIQUE COLLATE NOCASE,
       password_hash TEXT NOT NULL,
+      recovery_hash TEXT,
       theme TEXT NOT NULL DEFAULT 'mint',
       reduce_effects INTEGER NOT NULL DEFAULT 0,
       sound_enabled INTEGER NOT NULL DEFAULT 1,
@@ -146,6 +149,14 @@ export function createDatabase(dbPath?: string): DatabaseSync {
       text TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS later_tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      duration_minutes INTEGER NOT NULL DEFAULT 15,
+      created_at TEXT NOT NULL
+    );
   `);
 
   migrateLegacySchema(db);
@@ -170,6 +181,9 @@ function migrateLegacySchema(db: DatabaseSync): void {
   }
   if (!userCols.some((c) => c.name === 'sound_enabled')) {
     db.exec('ALTER TABLE users ADD COLUMN sound_enabled INTEGER NOT NULL DEFAULT 1');
+  }
+  if (!userCols.some((c) => c.name === 'recovery_hash')) {
+    db.exec('ALTER TABLE users ADD COLUMN recovery_hash TEXT');
   }
 }
 
@@ -790,6 +804,98 @@ export function deleteParkedThought(db: DatabaseSync, userId: number, thoughtId:
     .prepare('DELETE FROM parked_thoughts WHERE id = ? AND user_id = ?')
     .run(thoughtId, userId);
   return res.changes > 0;
+}
+
+export function setCredentials(
+  db: DatabaseSync,
+  userId: number,
+  recoveryHash: string,
+  passwordHash?: string
+): void {
+  if (passwordHash) {
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, userId);
+  }
+  db.prepare('UPDATE users SET recovery_hash = ? WHERE id = ?').run(recoveryHash, userId);
+}
+
+export function listLater(db: DatabaseSync, userId: number): LaterTask[] {
+  const rows = db
+    .prepare('SELECT id, title, duration_minutes FROM later_tasks WHERE user_id = ? ORDER BY id DESC')
+    .all(userId) as unknown as Array<{ id: number; title: string; duration_minutes: number }>;
+  return rows.map((r) => ({ id: r.id, title: r.title, durationMinutes: r.duration_minutes }));
+}
+
+export function deleteLater(db: DatabaseSync, userId: number, id: number): boolean {
+  const res = db
+    .prepare('DELETE FROM later_tasks WHERE id = ? AND user_id = ?')
+    .run(id, userId);
+  return res.changes > 0;
+}
+
+export function carryOverPlan(
+  db: DatabaseSync,
+  userId: number,
+  planId: number,
+  keepIds: number[],
+  startLabel?: string
+): FocusPlan | null {
+  const old = getPlanById(db, planId, userId);
+  if (!old) return null;
+  const pending = old.blocks.filter((b) => !b.done);
+  if (pending.length === 0) return getLatestPlan(db, userId);
+
+  const keepSet = new Set(keepIds);
+  let cursor = startLabel ?? formatClock(new Date());
+  const kept = pending
+    .filter((b) => keepSet.has(b.id))
+    .map((b) => {
+      const start = cursor;
+      const end = addMinutesToLabel(start, b.durationMinutes);
+      cursor = end;
+      return {
+        title: b.title,
+        parentTask: b.parentTask,
+        tip: b.tip,
+        kind: b.kind,
+        durationMinutes: b.durationMinutes,
+        startLabel: start,
+        endLabel: end,
+      };
+    });
+
+  let createdPlan: FocusPlan | null = null;
+  db.exec('BEGIN');
+  try {
+    if (kept.length > 0) {
+      createdPlan = savePlan(db, userId, {
+        title: old.title,
+        brainDump: old.brainDump,
+        energy: old.energy,
+        availableMinutes: Math.max(15, kept.reduce((n, b) => n + b.durationMinutes, 0)),
+        provider: old.provider,
+        strategyNote: 'Carried over unfinished blocks from your previous session.',
+        isPinned: false,
+        blocks: kept,
+      });
+    }
+    const laterStmt = db.prepare(
+      'INSERT INTO later_tasks (user_id, title, duration_minutes, created_at) VALUES (?, ?, ?, ?)'
+    );
+    const removeStmt = db.prepare('DELETE FROM blocks WHERE id = ?');
+    const nowIso = new Date().toISOString();
+    for (const b of pending) {
+      if (!keepSet.has(b.id)) {
+        laterStmt.run(userId, b.title, b.durationMinutes, nowIso);
+      }
+      removeStmt.run(b.id);
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+
+  return createdPlan ?? getLatestPlan(db, userId);
 }
 
 export function getStreakSummary(db: DatabaseSync, userId: number): StreakSummary {

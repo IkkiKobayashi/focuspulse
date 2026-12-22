@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { Check, LogOut, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Check, KeyRound, LogOut, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import type { ThemeId, UserPreferences } from '../types';
+import { playGentleChime } from '../utils/time';
 
 const THEMES: Array<{ id: ThemeId; label: string; swatch: string }> = [
   { id: 'mint', label: 'Mint', swatch: '#0D766E' },
@@ -15,6 +16,7 @@ interface ProfilePopoverProps {
   anchorClassName?: string;
   onClose: () => void;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
+  onRotateRecoveryCode: () => void;
   onLogout: () => void;
 }
 
@@ -25,6 +27,7 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
   anchorClassName = '',
   onClose,
   onUpdatePrefs,
+  onRotateRecoveryCode,
   onLogout,
 }) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -100,23 +103,30 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
       </div>
 
       <div className="space-y-1 border-t border-[var(--ink)]/10 pt-2.5">
-        <label className="flex min-h-[40px] cursor-pointer items-center justify-between rounded-xl px-2 text-sm font-bold hover:bg-black/5">
-          <span className="flex items-center gap-2 text-[var(--ink)]">
+        <div className="flex min-h-[40px] items-center justify-between gap-2 rounded-xl px-2 hover:bg-black/5">
+          <label className="flex flex-1 cursor-pointer items-center gap-2 text-sm font-bold text-[var(--ink)]">
             {preferences.soundEnabled ? (
               <Volume2 className="h-4 w-4 text-[var(--accent)]" />
             ) : (
               <VolumeX className="h-4 w-4 text-[var(--muted)]" />
             )}
             <span>Timer chime</span>
-          </span>
-          <input
-            type="checkbox"
-            checked={preferences.soundEnabled}
-            onChange={(e) => onUpdatePrefs({ soundEnabled: e.target.checked })}
-            className="h-4 w-4 cursor-pointer"
-            style={{ accentColor: 'var(--accent)' }}
-          />
-        </label>
+            <input
+              type="checkbox"
+              checked={preferences.soundEnabled}
+              onChange={(e) => onUpdatePrefs({ soundEnabled: e.target.checked })}
+              className="ml-auto h-4 w-4 cursor-pointer"
+              style={{ accentColor: 'var(--accent)' }}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => playGentleChime()}
+            className="rounded-full bg-white/85 px-2.5 py-1 text-[11px] font-extrabold text-[var(--accent)] hover:bg-white cursor-pointer"
+          >
+            Test
+          </button>
+        </div>
 
         <label className="flex min-h-[40px] cursor-pointer items-center justify-between rounded-xl px-2 text-sm font-bold hover:bg-black/5">
           <span className="flex items-center gap-2 text-[var(--ink)]">
@@ -133,14 +143,25 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
         </label>
       </div>
 
-      <button
-        type="button"
-        onClick={onLogout}
-        className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-sm font-bold text-red-700 hover:bg-red-50 cursor-pointer border-t border-[var(--ink)]/10 pt-2.5"
-      >
-        <LogOut className="h-4 w-4" />
-        <span>Log out</span>
-      </button>
+      <div className="space-y-1 border-t border-[var(--ink)]/10 pt-2">
+        <button
+          type="button"
+          onClick={onRotateRecoveryCode}
+          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-sm font-bold text-[var(--ink)] hover:bg-black/5 cursor-pointer"
+        >
+          <KeyRound className="h-4 w-4 text-[var(--accent)]" />
+          <span>New recovery code</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onLogout}
+          className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-sm font-bold text-red-700 hover:bg-red-50 cursor-pointer"
+        >
+          <LogOut className="h-4 w-4" />
+          <span>Log out</span>
+        </button>
+      </div>
     </div>
   );
 };

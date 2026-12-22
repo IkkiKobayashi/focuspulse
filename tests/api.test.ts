@@ -28,6 +28,9 @@ describe('Pace API & Auth', () => {
         .send({ username: 'Michael', password: 'Focus2026' });
       expect(reg.status).toBe(201);
       expect(reg.body.user.username).toBe('Michael');
+      expect(typeof reg.body.recoveryCode).toBe('string');
+      expect(reg.body.recoveryCode.length).toBeGreaterThanOrEqual(20);
+      const initialRecoveryCode = reg.body.recoveryCode as string;
 
       const dup = await request(app)
         .post('/api/auth/register')
@@ -164,6 +167,22 @@ describe('Pace API & Auth', () => {
       const delPlan = await agent.delete(`/api/plans/${dupPlan.body.plan.id}`);
       expect(delPlan.status).toBe(200);
 
+      // Carry-over unfinished blocks + Later list CRUD
+      const carryBlocks = fromTpl.body.plan.blocks as Array<{ id: number; title: string }>;
+      const carryRes = await agent
+        .post(`/api/plans/${tplPlanId}/carry-over`)
+        .send({ keepIds: [carryBlocks[0].id], startLabel: '6:00 PM' });
+      expect(carryRes.status).toBe(200);
+      expect(carryRes.body.plan.blocks).toHaveLength(1);
+      expect(carryRes.body.plan.blocks[0].startLabel).toBe('6:00 PM');
+      expect(carryRes.body.laterTasks.length).toBe(carryBlocks.length - 1);
+
+      const laterList = await agent.get('/api/later');
+      expect(laterList.status).toBe(200);
+      expect(laterList.body.tasks.length).toBe(carryBlocks.length - 1);
+      const delLater = await agent.delete(`/api/later/${laterList.body.tasks[0].id}`);
+      expect(delLater.status).toBe(200);
+
       // Logout + Login verification
       await agent.post('/api/auth/logout');
       const afterLogout = await agent.get('/api/plans/today');
@@ -179,6 +198,26 @@ describe('Pace API & Auth', () => {
         .send({ username: 'Michael', password: 'Focus2026' });
       expect(goodLogin.status).toBe(200);
       expect(goodLogin.body.user.username).toBe('Michael');
+
+      // Rotate recovery code while signed in, then reset password
+      const rotated = await agent.post('/api/auth/recovery-code');
+      expect(rotated.status).toBe(200);
+      const freshCode = rotated.body.recoveryCode as string;
+      expect(freshCode).not.toBe(initialRecoveryCode);
+
+      await agent.post('/api/auth/logout');
+      const resetRes = await agent
+        .post('/api/auth/reset')
+        .send({ username: 'Michael', recoveryCode: freshCode, newPassword: 'NewFocus2026' });
+      expect(resetRes.status).toBe(200);
+      expect(resetRes.body.user.username).toBe('Michael');
+      expect(typeof resetRes.body.recoveryCode).toBe('string');
+
+      await agent.post('/api/auth/logout');
+      const relogin = await agent
+        .post('/api/auth/login')
+        .send({ username: 'Michael', password: 'NewFocus2026' });
+      expect(relogin.status).toBe(200);
     } finally {
       db.close();
     }
