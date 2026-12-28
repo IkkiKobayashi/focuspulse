@@ -1,4 +1,4 @@
-import React, { useMemo, useState, type FormEvent } from 'react';
+import React, { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowLeft, Check, Eye, EyeOff, KeyRound, Lock, Mail, User } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { isSupabaseAuth, supabase } from '../lib/supabase';
@@ -7,12 +7,14 @@ import { DeskBackdropArt, PaceBuddy } from './Mascot';
 
 interface ForgotPasswordProps {
   mode?: 'request' | 'update';
+  initialError?: string | null;
   onBack: () => void;
   onDone: (user: AuthUser, recoveryCode?: string) => void;
 }
 
 export const ForgotPassword: React.FC<ForgotPasswordProps> = ({
   mode = 'request',
+  initialError = null,
   onBack,
   onDone,
 }) => {
@@ -22,8 +24,12 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({
   const [newPassword, setNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(initialError ?? null);
   const [sentMsg, setSentMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setErrorMsg(initialError ?? null);
+  }, [initialError]);
 
   const pwRules = useMemo(() => {
     const hasMinLength = newPassword.length >= 8;
@@ -82,8 +88,8 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({
         if (!meRes.ok || !meData.user) {
           throw new Error(meData.error ?? 'Password updated, please sign in.');
         }
-        if (window.location.pathname !== '/') {
-          window.history.pushState(null, '', '/');
+        if (window.location.pathname !== '/' || window.location.search || window.location.hash) {
+          window.history.replaceState(null, '', '/');
         }
         onDone(meData.user);
         return;

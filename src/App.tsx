@@ -43,6 +43,7 @@ import {
   getGreeting,
   playGentleChime,
 } from './utils/time';
+import { isRecoveryUrl, readAuthErrorFromUrl } from './utils/authUrl';
 
 type Tab = 'today' | 'timer' | 'history';
 
@@ -83,28 +84,11 @@ function readLocalPrefs(): UserPreferences {
   }
 }
 
-function readOAuthErrorFromUrl(): string | null {
-  const searchParams = new URLSearchParams(window.location.search);
-  const hashRaw = window.location.hash.startsWith('#')
-    ? window.location.hash.slice(1)
-    : window.location.hash;
-  const hashParams = new URLSearchParams(hashRaw);
-  const raw =
-    searchParams.get('error_description') ||
-    hashParams.get('error_description') ||
-    searchParams.get('error') ||
-    hashParams.get('error');
-  return raw ? raw.trim() || null : null;
-}
-
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [recoveryMode, setRecoveryMode] = useState(() => {
-    if (window.location.pathname === '/reset-password') return true;
-    return window.location.hash.includes('type=recovery');
-  });
+  const [recoveryMode, setRecoveryMode] = useState(false);
 
   const [tab, setTabState] = useState<Tab>(() => pathToTab(window.location.pathname));
 
@@ -290,21 +274,39 @@ export function App() {
       const client = supabase;
       const checkSupabaseAuth = async () => {
         try {
-          const isResetLink =
-            window.location.pathname === '/reset-password' ||
-            window.location.hash.includes('type=recovery');
-          if (isResetLink) {
-            if (active) setRecoveryMode(true);
+          const startedOnReset = isRecoveryUrl(
+            window.location.pathname,
+            window.location.search,
+            window.location.hash
+          );
+          const urlError = readAuthErrorFromUrl(window.location.search, window.location.hash);
+          if (urlError) {
+            if (active) {
+              setAuthError(urlError);
+              setUser(null);
+              setRecoveryMode(false);
+            }
+            window.history.replaceState(null, '', startedOnReset ? '/forgot-password' : '/login');
             return;
           }
 
-          const oauthError = readOAuthErrorFromUrl();
-          if (oauthError) {
-            if (active) {
-              setAuthError(oauthError);
-              setUser(null);
+          if (startedOnReset) {
+            const {
+              data: { session },
+            } = await client.auth.getSession();
+            if (session) {
+              window.history.replaceState(null, '', '/reset-password');
+              if (active) setRecoveryMode(true);
+            } else {
+              if (active) {
+                setRecoveryMode(false);
+                setUser(null);
+                setAuthError(
+                  'This password reset link is invalid or has expired. Request a new one below.'
+                );
+              }
+              window.history.replaceState(null, '', '/forgot-password');
             }
-            window.history.replaceState(null, '', '/login');
             return;
           }
 
@@ -340,9 +342,7 @@ export function App() {
         // Avoid awaiting Supabase calls synchronously inside onAuthStateChange (prevents lock deadlock).
         if (event === 'PASSWORD_RECOVERY') {
           setRecoveryMode(true);
-          if (window.location.pathname !== '/reset-password') {
-            window.history.replaceState(null, '', '/reset-password');
-          }
+          window.history.replaceState(null, '', '/reset-password');
           setAuthChecked(true);
           return;
         }
@@ -973,11 +973,15 @@ export function App() {
       <ForgotPassword
         mode="update"
         onBack={() => {
+          void supabase?.auth.signOut();
           setRecoveryMode(false);
+          setAuthError(null);
+          clearSessionState();
           window.history.replaceState(null, '', '/login');
         }}
         onDone={(u) => {
           setRecoveryMode(false);
+          setAuthError(null);
           setUser(u);
           if (u.preferences) setPrefs(u.preferences);
           setTabState('today');

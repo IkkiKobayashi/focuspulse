@@ -34,6 +34,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setErrorMsg(initialError ?? null);
   }, [initialError]);
 
+  useEffect(() => {
+    setForgot(initialForgot);
+  }, [initialForgot]);
+
   const pwRules = useMemo(() => {
     const hasMinLength = password.length >= 8;
     const hasLetter = /[a-zA-Z]/.test(password);
@@ -203,6 +207,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     return (
       <ForgotPassword
         mode="request"
+        initialError={errorMsg}
         onBack={closeForgot}
         onDone={(user, code) => onAuthenticated(user, code)}
       />
