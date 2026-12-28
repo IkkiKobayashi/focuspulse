@@ -64,14 +64,25 @@ export function createUserSupabaseClient(accessToken: string): SupabaseClient {
   });
 }
 
-function deriveInitialDisplayName(claims: Record<string, unknown>): string {
+export function deriveInitialDisplayName(claims: Record<string, unknown>): string {
   // Used solely to seed profiles.username on first sign-in — never for authorization.
   const meta =
     claims.user_metadata && typeof claims.user_metadata === 'object'
       ? (claims.user_metadata as Record<string, unknown>)
       : null;
-  const rawMetaName = typeof meta?.username === 'string' ? meta.username.trim() : '';
-  if (rawMetaName.length >= 2) return rawMetaName.slice(0, 40);
+
+  const candidates = [
+    meta?.username,
+    meta?.full_name,
+    meta?.name,
+    meta?.given_name,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string') {
+      const trimmed = candidate.trim();
+      if (trimmed.length >= 2) return trimmed.slice(0, 40);
+    }
+  }
 
   const email = typeof claims.email === 'string' ? claims.email.trim() : '';
   const localPart = email.split('@')[0]?.trim() ?? '';

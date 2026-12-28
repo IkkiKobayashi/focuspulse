@@ -4,6 +4,7 @@ import { createApp } from '../server/app.js';
 import { createDatabase, createUser, formatClock, localIsoDate } from '../server/db.js';
 import { hashPassword } from '../server/auth.js';
 import { createSqliteStore } from '../server/store.js';
+import { deriveInitialDisplayName } from '../server/supabase.js';
 
 describe('Pace API & Auth', () => {
   it('blocks unauthenticated access to plans', async () => {
@@ -358,5 +359,98 @@ describe('Pace Supabase Auth & Protected Routes', () => {
     } finally {
       testDb.close();
     }
+  });
+});
+
+describe('deriveInitialDisplayName', () => {
+  it('prefers metadata username over other profile fields and email', () => {
+    expect(
+      deriveInitialDisplayName({
+        user_metadata: {
+          username: '  MichaelJS  ',
+          full_name: 'Michael Surbano',
+          name: 'Mike S.',
+          given_name: 'Michael',
+        },
+        email: 'michael@example.com',
+      })
+    ).toBe('MichaelJS');
+  });
+
+  it('falls back through full_name, name, and given_name in order', () => {
+    expect(
+      deriveInitialDisplayName({
+        user_metadata: {
+          username: ' ',
+          full_name: 'Michael Surbano',
+          name: 'Mike S.',
+          given_name: 'Michael',
+        },
+        email: 'michael@example.com',
+      })
+    ).toBe('Michael Surbano');
+
+    expect(
+      deriveInitialDisplayName({
+        user_metadata: {
+          username: 'M',
+          full_name: 'X',
+          name: '  Marites Cruz  ',
+          given_name: 'Marites',
+        },
+        email: 'marites@example.com',
+      })
+    ).toBe('Marites Cruz');
+
+    expect(
+      deriveInitialDisplayName({
+        user_metadata: {
+          given_name: 'Jun',
+        },
+        email: 'jun.reyes@example.com',
+      })
+    ).toBe('Jun');
+  });
+
+  it('falls back to email local-part when metadata names are absent or too short', () => {
+    expect(
+      deriveInitialDisplayName({
+        user_metadata: {
+          username: '',
+          full_name: 'a',
+        },
+        email: '  rafael.santos@example.com  ',
+      })
+    ).toBe('rafael.santos');
+  });
+
+  it('returns Friend when all candidate names are empty or shorter than 2 chars', () => {
+    expect(deriveInitialDisplayName({})).toBe('Friend');
+    expect(
+      deriveInitialDisplayName({
+        user_metadata: {
+          username: ' ',
+          full_name: 'Z',
+          name: '',
+          given_name: '  q  ',
+        },
+        email: 'x@example.com',
+      })
+    ).toBe('Friend');
+  });
+
+  it('truncates long names and email local-parts to 40 characters', () => {
+    const longName = `  ${'A'.repeat(55)}  `;
+    expect(
+      deriveInitialDisplayName({
+        user_metadata: { full_name: longName },
+      })
+    ).toBe('A'.repeat(40));
+
+    expect(
+      deriveInitialDisplayName({
+        email: `${'b'.repeat(50)}@example.com`,
+      })
+    ).toBe('b'.repeat(40));
   });
 });

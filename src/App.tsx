@@ -83,9 +83,24 @@ function readLocalPrefs(): UserPreferences {
   }
 }
 
+function readOAuthErrorFromUrl(): string | null {
+  const searchParams = new URLSearchParams(window.location.search);
+  const hashRaw = window.location.hash.startsWith('#')
+    ? window.location.hash.slice(1)
+    : window.location.hash;
+  const hashParams = new URLSearchParams(hashRaw);
+  const raw =
+    searchParams.get('error_description') ||
+    hashParams.get('error_description') ||
+    searchParams.get('error') ||
+    hashParams.get('error');
+  return raw ? raw.trim() || null : null;
+}
+
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [recoveryMode, setRecoveryMode] = useState(() => {
     if (window.location.pathname === '/reset-password') return true;
     return window.location.hash.includes('type=recovery');
@@ -248,10 +263,13 @@ export function App() {
     if (!res.ok) return null;
     const data = (await res.json()) as { user: AuthUser };
     setUser(data.user);
+    setAuthError(null);
     if (data.user.preferences) setPrefs(data.user.preferences);
+    const hasPkceCode = new URLSearchParams(window.location.search).has('code');
     if (
-      PUBLIC_AUTH_PATHS.has(window.location.pathname) &&
-      window.location.pathname !== '/reset-password'
+      hasPkceCode ||
+      (PUBLIC_AUTH_PATHS.has(window.location.pathname) &&
+        window.location.pathname !== '/reset-password')
     ) {
       window.history.replaceState(null, '', '/');
       setTabState('today');
@@ -277,6 +295,16 @@ export function App() {
             window.location.hash.includes('type=recovery');
           if (isResetLink) {
             if (active) setRecoveryMode(true);
+            return;
+          }
+
+          const oauthError = readOAuthErrorFromUrl();
+          if (oauthError) {
+            if (active) {
+              setAuthError(oauthError);
+              setUser(null);
+            }
+            window.history.replaceState(null, '', '/login');
             return;
           }
 
@@ -966,7 +994,9 @@ export function App() {
       <AuthScreen
         initialMode={initialMode}
         initialForgot={pathname === '/forgot-password'}
+        initialError={authError}
         onAuthenticated={(u, recoveryCode) => {
+          setAuthError(null);
           setUser(u);
           if (u.preferences) setPrefs(u.preferences);
           setTabState('today');
