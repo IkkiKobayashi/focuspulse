@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, Send, Trash2, X } from 'lucide-react';
 import type { AgentAction, AgentMessage, EnergyLevel, FocusPlan, LaterTask, ParkedThought, StreakSummary } from '../types';
 import { formatClock } from '../utils/time';
+import { apiFetch } from '../lib/api';
 import { PaceBuddy } from './Mascot';
 
 const STARTER_PROMPTS = [
@@ -67,7 +68,7 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
     setSending(true);
 
     try {
-      const res = await fetch('/api/agent/chat', {
+      const res = await apiFetch('/api/agent/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

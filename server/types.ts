@@ -4,6 +4,8 @@ export type BlockKind = 'warmup' | 'focus' | 'break';
 
 export type ThemeId = 'mint' | 'peach' | 'sky';
 
+export type UserId = string | number;
+
 export interface UserPreferences {
   theme: ThemeId;
   reduceEffects: boolean;
@@ -11,8 +13,9 @@ export interface UserPreferences {
 }
 
 export interface AuthUser {
-  id: number;
+  id: UserId;
   username: string;
+  email?: string;
   preferences?: UserPreferences;
 }
 
@@ -33,7 +36,7 @@ export interface TimeboxBlock {
 
 export interface FocusPlan {
   id: number;
-  userId: number;
+  userId: UserId;
   title: string;
   brainDump: string;
   energy: EnergyLevel;
@@ -47,7 +50,7 @@ export interface FocusPlan {
 
 export interface ParkedThought {
   id: number;
-  userId: number;
+  userId: UserId;
   text: string;
   createdAt: string;
 }

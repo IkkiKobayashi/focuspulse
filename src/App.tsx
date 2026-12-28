@@ -15,11 +15,14 @@ import {
 import { AgentDrawer, type AgentSyncPayload } from './components/AgentDrawer';
 import { AuthScreen } from './components/AuthScreen';
 import { FocusTimerView } from './components/FocusTimerView';
+import { ForgotPassword } from './components/ForgotPassword';
 import { DeskBackdropArt, PaceBuddy } from './components/Mascot';
 import { PlanBuilderModal } from './components/PlanBuilderModal';
 import { ProfilePopover } from './components/ProfilePopover';
 import { SavedPlansView } from './components/SavedPlansView';
 import { TodayView } from './components/TodayView';
+import { apiFetch } from './lib/api';
+import { isSupabaseAuth, supabase } from './lib/supabase';
 import type {
   AuthUser,
   BlockKind,
@@ -42,6 +45,20 @@ import {
 } from './utils/time';
 
 type Tab = 'today' | 'timer' | 'history';
+
+const PUBLIC_AUTH_PATHS = new Set(['/login', '/register', '/forgot-password', '/reset-password']);
+
+function pathToTab(pathname: string): Tab {
+  if (pathname === '/timer') return 'timer';
+  if (pathname === '/plans' || pathname === '/history') return 'history';
+  return 'today';
+}
+
+function tabToPath(tab: Tab): string {
+  if (tab === 'timer') return '/timer';
+  if (tab === 'history') return '/plans';
+  return '/';
+}
 
 const DEFAULT_PREFS: UserPreferences = {
   theme: 'mint',
@@ -69,8 +86,20 @@ function readLocalPrefs(): UserPreferences {
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(() => {
+    if (window.location.pathname === '/reset-password') return true;
+    return window.location.hash.includes('type=recovery');
+  });
 
-  const [tab, setTab] = useState<Tab>('today');
+  const [tab, setTabState] = useState<Tab>(() => pathToTab(window.location.pathname));
+
+  const setTab = useCallback((next: Tab) => {
+    setTabState(next);
+    const targetPath = tabToPath(next);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+  }, []);
   const [plan, setPlan] = useState<FocusPlan | null>(null);
   const [recentPlans, setRecentPlans] = useState<FocusPlan[]>([]);
   const [templates, setTemplates] = useState<StarterTemplate[]>([]);
@@ -143,7 +172,7 @@ export function App() {
   }, [builderOpen, coachOpen, mobileProfileOpen]);
 
   const refreshPlansList = useCallback(async () => {
-    const res = await fetch('/api/plans');
+    const res = await apiFetch('/api/plans');
     if (res.ok) {
       const data = (await res.json()) as { plans: FocusPlan[] };
       setRecentPlans(data.plans);
@@ -155,9 +184,9 @@ export function App() {
     setErrorMsg(null);
     try {
       const [todayRes, listRes, tplRes] = await Promise.all([
-        fetch('/api/plans/today'),
-        fetch('/api/plans'),
-        fetch('/api/templates'),
+        apiFetch('/api/plans/today'),
+        apiFetch('/api/plans'),
+        apiFetch('/api/templates'),
       ]);
       if (todayRes.status === 401) {
         setUser(null);
@@ -201,25 +230,148 @@ export function App() {
     }
   }, []);
 
+  const clearSessionState = useCallback(() => {
+    setUser(null);
+    setPlan(null);
+    setRecentPlans([]);
+    setThoughts([]);
+    setLaterTasks([]);
+    setRecoveryCodeBanner(null);
+    setStreak(null);
+    setTimerRunning(false);
+    setJustFinished(false);
+    setZenMode(false);
+  }, []);
+
+  const syncProfileFromApi = useCallback(async (): Promise<AuthUser | null> => {
+    const res = await apiFetch('/api/auth/me');
+    if (!res.ok) return null;
+    const data = (await res.json()) as { user: AuthUser };
+    setUser(data.user);
+    if (data.user.preferences) setPrefs(data.user.preferences);
+    if (
+      PUBLIC_AUTH_PATHS.has(window.location.pathname) &&
+      window.location.pathname !== '/reset-password'
+    ) {
+      window.history.replaceState(null, '', '/');
+      setTabState('today');
+    }
+    return data.user;
+  }, []);
+
   useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        const res = await fetch('/api/auth/me');
-        if (res.ok) {
-          const data = (await res.json()) as { user: AuthUser };
-          setUser(data.user);
-          if (data.user.preferences) setPrefs(data.user.preferences);
-        } else {
-          setUser(null);
-        }
-      } catch {
-        setUser(null);
-      } finally {
-        setAuthChecked(true);
+    let active = true;
+
+    const redirectToLoginIfProtected = () => {
+      if (!PUBLIC_AUTH_PATHS.has(window.location.pathname)) {
+        window.history.replaceState(null, '', '/login');
       }
     };
-    void checkAuth();
-  }, []);
+
+    if (isSupabaseAuth && supabase) {
+      const client = supabase;
+      const checkSupabaseAuth = async () => {
+        try {
+          const isResetLink =
+            window.location.pathname === '/reset-password' ||
+            window.location.hash.includes('type=recovery');
+          if (isResetLink) {
+            if (active) setRecoveryMode(true);
+            return;
+          }
+
+          const { data } = await client.auth.getClaims();
+          if (!data?.claims) {
+            if (active) {
+              setUser(null);
+              redirectToLoginIfProtected();
+            }
+            return;
+          }
+
+          const loaded = await syncProfileFromApi();
+          if (active && !loaded) {
+            setUser(null);
+            redirectToLoginIfProtected();
+          }
+        } catch {
+          if (active) {
+            setUser(null);
+            redirectToLoginIfProtected();
+          }
+        } finally {
+          if (active) setAuthChecked(true);
+        }
+      };
+
+      void checkSupabaseAuth();
+
+      const {
+        data: { subscription },
+      } = client.auth.onAuthStateChange((event) => {
+        // Avoid awaiting Supabase calls synchronously inside onAuthStateChange (prevents lock deadlock).
+        if (event === 'PASSWORD_RECOVERY') {
+          setRecoveryMode(true);
+          if (window.location.pathname !== '/reset-password') {
+            window.history.replaceState(null, '', '/reset-password');
+          }
+          setAuthChecked(true);
+          return;
+        }
+        if (event === 'SIGNED_OUT') {
+          setRecoveryMode(false);
+          clearSessionState();
+          window.history.replaceState(null, '', '/login');
+          return;
+        }
+        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+          window.setTimeout(() => {
+            if (!active) return;
+            if (window.location.pathname === '/reset-password') return;
+            void syncProfileFromApi();
+          }, 0);
+        }
+      });
+
+      return () => {
+        active = false;
+        subscription.unsubscribe();
+      };
+    }
+
+    const checkLocalAuth = async () => {
+      try {
+        const loaded = await syncProfileFromApi();
+        if (active && !loaded) {
+          setUser(null);
+          redirectToLoginIfProtected();
+        }
+      } catch {
+        if (active) {
+          setUser(null);
+          redirectToLoginIfProtected();
+        }
+      } finally {
+        if (active) setAuthChecked(true);
+      }
+    };
+    void checkLocalAuth();
+
+    return () => {
+      active = false;
+    };
+  }, [clearSessionState, syncProfileFromApi]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (!user) return;
+      if (!PUBLIC_AUTH_PATHS.has(window.location.pathname)) {
+        setTabState(pathToTab(window.location.pathname));
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [user]);
 
   useEffect(() => {
     if (user) {
@@ -254,7 +406,7 @@ export function App() {
   const completeBlock = useCallback(
     async (block: TimeboxBlock, fromTimerCompletion = false) => {
       try {
-        const res = await fetch(`/api/blocks/${block.id}`, {
+        const res = await apiFetch(`/api/blocks/${block.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -304,7 +456,7 @@ export function App() {
   const handleUpdatePrefs = async (patch: Partial<UserPreferences>) => {
     setPrefs((prev) => ({ ...prev, ...patch }));
     try {
-      const res = await fetch('/api/user/preferences', {
+      const res = await apiFetch('/api/user/preferences', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
@@ -336,7 +488,7 @@ export function App() {
 
     if (activeBlock && !activeBlock.done) {
       try {
-        const res = await fetch(`/api/blocks/${activeBlock.id}`, {
+        const res = await apiFetch(`/api/blocks/${activeBlock.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ durationMinutes: clamped }),
@@ -367,7 +519,7 @@ export function App() {
 
     setGenerating(true);
     try {
-      const res = await fetch('/api/plans/generate', {
+      const res = await apiFetch('/api/plans/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -408,7 +560,7 @@ export function App() {
   const handleToggleDone = async (block: TimeboxBlock) => {
     const nextDone = !block.done;
     try {
-      const res = await fetch(`/api/blocks/${block.id}`, {
+      const res = await apiFetch(`/api/blocks/${block.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -438,7 +590,7 @@ export function App() {
 
   const handleEditBlock = async (blockId: number, patch: { title: string; durationMinutes: number }) => {
     try {
-      const res = await fetch(`/api/blocks/${blockId}`, {
+      const res = await apiFetch(`/api/blocks/${blockId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
@@ -462,7 +614,7 @@ export function App() {
 
   const handleDeleteBlock = async (blockId: number) => {
     try {
-      const res = await fetch(`/api/blocks/${blockId}`, { method: 'DELETE' });
+      const res = await apiFetch(`/api/blocks/${blockId}`, { method: 'DELETE' });
       if (!res.ok) return;
       const data = (await res.json()) as { plan: FocusPlan | null; streak: StreakSummary };
       if (data.plan) setPlan(data.plan);
@@ -479,7 +631,7 @@ export function App() {
   const handleReorderBlocks = async (orderedIds: number[]) => {
     if (!plan) return;
     try {
-      const res = await fetch(`/api/plans/${plan.id}/reorder`, {
+      const res = await apiFetch(`/api/plans/${plan.id}/reorder`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ blockIds: orderedIds }),
@@ -496,7 +648,7 @@ export function App() {
   const handleShiftToNow = async () => {
     if (!plan) return;
     try {
-      const res = await fetch(`/api/plans/${plan.id}/shift-now`, {
+      const res = await apiFetch(`/api/plans/${plan.id}/shift-now`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ startLabel: formatClock(new Date()) }),
@@ -514,7 +666,7 @@ export function App() {
     if (!plan) return;
     setRepacing(true);
     try {
-      const res = await fetch(`/api/plans/${plan.id}/repace`, {
+      const res = await apiFetch(`/api/plans/${plan.id}/repace`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ energy: targetEnergy, startLabel: formatClock(new Date()) }),
@@ -541,7 +693,7 @@ export function App() {
   const handleQuickAdd = async (title: string, durationMinutes: number, kind: BlockKind) => {
     if (!plan) return;
     try {
-      const res = await fetch(`/api/plans/${plan.id}/blocks`, {
+      const res = await apiFetch(`/api/plans/${plan.id}/blocks`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, durationMinutes, kind }),
@@ -561,7 +713,7 @@ export function App() {
 
   const handleParkThought = async (text: string) => {
     try {
-      const res = await fetch('/api/thoughts', {
+      const res = await apiFetch('/api/thoughts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),
@@ -577,7 +729,7 @@ export function App() {
   const handleDismissThought = async (thoughtId: number) => {
     setThoughts((prev) => prev.filter((t) => t.id !== thoughtId));
     try {
-      await fetch(`/api/thoughts/${thoughtId}`, { method: 'DELETE' });
+      await apiFetch(`/api/thoughts/${thoughtId}`, { method: 'DELETE' });
     } catch {
       // ignore
     }
@@ -591,7 +743,7 @@ export function App() {
   const handleDismissLater = async (taskId: number) => {
     setLaterTasks((prev) => prev.filter((t) => t.id !== taskId));
     try {
-      await fetch(`/api/later/${taskId}`, { method: 'DELETE' });
+      await apiFetch(`/api/later/${taskId}`, { method: 'DELETE' });
     } catch {
       // ignore
     }
@@ -605,7 +757,7 @@ export function App() {
   const handleCarryOver = async (keepIds: number[]) => {
     if (!plan) return;
     try {
-      const res = await fetch(`/api/plans/${plan.id}/carry-over`, {
+      const res = await apiFetch(`/api/plans/${plan.id}/carry-over`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ keepIds, startLabel: formatClock(new Date()) }),
@@ -629,7 +781,7 @@ export function App() {
     setProfileOpen(false);
     setMobileProfileOpen(false);
     try {
-      const res = await fetch('/api/auth/recovery-code', { method: 'POST' });
+      const res = await apiFetch('/api/auth/recovery-code', { method: 'POST' });
       if (!res.ok) return;
       const data = (await res.json()) as { recoveryCode: string };
       setCopiedCode(false);
@@ -641,7 +793,7 @@ export function App() {
 
   const handleUseTemplate = async (templateId: string) => {
     try {
-      const res = await fetch('/api/plans/template', {
+      const res = await apiFetch('/api/plans/template', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ templateId, startLabel: formatClock(new Date()) }),
@@ -682,7 +834,7 @@ export function App() {
     }
 
     try {
-      const res = await fetch(`/api/plans/${selected.id}/duplicate`, {
+      const res = await apiFetch(`/api/plans/${selected.id}/duplicate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ useToday: true, startLabel: formatClock(new Date()) }),
@@ -707,7 +859,7 @@ export function App() {
 
   const handleDuplicatePlan = async (planId: number) => {
     try {
-      const res = await fetch(`/api/plans/${planId}/duplicate`, {
+      const res = await apiFetch(`/api/plans/${planId}/duplicate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ useToday: false, startLabel: formatClock(new Date()) }),
@@ -721,7 +873,7 @@ export function App() {
 
   const handleTogglePin = async (target: FocusPlan) => {
     try {
-      const res = await fetch(`/api/plans/${target.id}`, {
+      const res = await apiFetch(`/api/plans/${target.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isPinned: !target.isPinned }),
@@ -735,7 +887,7 @@ export function App() {
 
   const handleDeletePlan = async (planId: number) => {
     try {
-      const res = await fetch(`/api/plans/${planId}`, { method: 'DELETE' });
+      const res = await apiFetch(`/api/plans/${planId}`, { method: 'DELETE' });
       if (!res.ok) return;
       const data = (await res.json()) as { streak: StreakSummary };
       setStreak(data.streak);
@@ -770,17 +922,14 @@ export function App() {
     setProfileOpen(false);
     setMobileProfileOpen(false);
     setCoachOpen(false);
-    await fetch('/api/auth/logout', { method: 'POST' });
-    setUser(null);
-    setPlan(null);
-    setRecentPlans([]);
-    setThoughts([]);
-    setLaterTasks([]);
-    setRecoveryCodeBanner(null);
-    setStreak(null);
-    setTimerRunning(false);
-    setJustFinished(false);
-    setZenMode(false);
+    if (isSupabaseAuth && supabase) {
+      await supabase.auth.signOut();
+    } else {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    }
+    setRecoveryMode(false);
+    clearSessionState();
+    window.history.replaceState(null, '', '/login');
   };
 
   if (!authChecked) {
@@ -791,14 +940,39 @@ export function App() {
     );
   }
 
+  if (recoveryMode && isSupabaseAuth) {
+    return (
+      <ForgotPassword
+        mode="update"
+        onBack={() => {
+          setRecoveryMode(false);
+          window.history.replaceState(null, '', '/login');
+        }}
+        onDone={(u) => {
+          setRecoveryMode(false);
+          setUser(u);
+          if (u.preferences) setPrefs(u.preferences);
+          setTabState('today');
+          window.history.replaceState(null, '', '/');
+        }}
+      />
+    );
+  }
+
   if (!user) {
-    const initialMode = window.location.pathname === '/register' ? 'register' : 'login';
+    const pathname = window.location.pathname;
+    const initialMode = pathname === '/register' ? 'register' : 'login';
     return (
       <AuthScreen
         initialMode={initialMode}
+        initialForgot={pathname === '/forgot-password'}
         onAuthenticated={(u, recoveryCode) => {
           setUser(u);
           if (u.preferences) setPrefs(u.preferences);
+          setTabState('today');
+          if (window.location.pathname !== '/') {
+            window.history.replaceState(null, '', '/');
+          }
           if (recoveryCode) {
             setCopiedCode(false);
             setRecoveryCodeBanner(recoveryCode);
@@ -945,6 +1119,8 @@ export function App() {
               <ProfilePopover
                 open={profileOpen}
                 username={user.username}
+                email={user.email}
+                showRecoveryCode={!isSupabaseAuth}
                 preferences={prefs}
                 anchorClassName="absolute bottom-14 left-0"
                 onClose={() => setProfileOpen(false)}
@@ -1211,6 +1387,8 @@ export function App() {
       <ProfilePopover
         open={mobileProfileOpen}
         username={user.username}
+        email={user.email}
+        showRecoveryCode={!isSupabaseAuth}
         preferences={prefs}
         mobileSheet
         onClose={() => setMobileProfileOpen(false)}

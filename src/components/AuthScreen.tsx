@@ -1,22 +1,31 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Eye, EyeOff, Lock, User } from 'lucide-react';
+import { Check, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
+import { apiFetch } from '../lib/api';
+import { isSupabaseAuth, supabase } from '../lib/supabase';
 import type { AuthUser } from '../types';
 import { ForgotPassword } from './ForgotPassword';
 import { DeskBackdropArt, PaceBuddy } from './Mascot';
 
 interface AuthScreenProps {
   initialMode: 'login' | 'register';
+  initialForgot?: boolean;
   onAuthenticated: (user: AuthUser, recoveryCode?: string) => void;
 }
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthenticated }) => {
+export const AuthScreen: React.FC<AuthScreenProps> = ({
+  initialMode,
+  initialForgot = false,
+  onAuthenticated,
+}) => {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
-  const [forgot, setForgot] = useState(false);
+  const [forgot, setForgot] = useState(initialForgot);
   const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   const pwRules = useMemo(() => {
     const hasMinLength = password.length >= 8;
@@ -34,16 +43,93 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
 
   const switchMode = (next: 'login' | 'register') => {
     setMode(next);
+    setForgot(false);
     setErrorMsg(null);
+    setInfoMsg(null);
     const targetPath = next === 'register' ? '/register' : '/login';
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
   };
 
+  const openForgot = () => {
+    setForgot(true);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    if (window.location.pathname !== '/forgot-password') {
+      window.history.pushState(null, '', '/forgot-password');
+    }
+  };
+
+  const closeForgot = () => {
+    setForgot(false);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    if (window.location.pathname !== '/login') {
+      window.history.pushState(null, '', '/login');
+    }
+  };
+
+  const handleSupabaseSubmit = async () => {
+    if (!supabase) return;
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setErrorMsg('Enter your email address.');
+      return;
+    }
+
+    if (mode === 'register') {
+      const trimmedName = username.trim();
+      if (trimmedName.length < 2) {
+        setErrorMsg('Enter a display name (at least 2 characters).');
+        return;
+      }
+
+      const { data, error } = await supabase.auth.signUp({
+        email: trimmedEmail,
+        password,
+        options: {
+          data: { username: trimmedName },
+          emailRedirectTo: `${window.location.origin}/`,
+        },
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        setErrorMsg('An account with this email already exists. Try signing in instead.');
+        return;
+      }
+      if (!data.session) {
+        setInfoMsg('Check your email to confirm your account, then sign in.');
+        return;
+      }
+    } else {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+    }
+
+    const meRes = await apiFetch('/api/auth/me');
+    const meData = (await meRes.json()) as { user?: AuthUser; error?: string };
+    if (!meRes.ok || !meData.user) {
+      throw new Error(meData.error ?? 'Could not load your account. Please try again.');
+    }
+    if (window.location.pathname !== '/') {
+      window.history.pushState(null, '', '/');
+    }
+    onAuthenticated(meData.user);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setInfoMsg(null);
 
     if (mode === 'register' && !pwRules.allValid) {
       setErrorMsg(
@@ -54,6 +140,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
 
     setSubmitting(true);
     try {
+      if (isSupabaseAuth) {
+        await handleSupabaseSubmit();
+        return;
+      }
+
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -82,7 +173,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
   if (forgot) {
     return (
       <ForgotPassword
-        onBack={() => setForgot(false)}
+        mode="request"
+        onBack={closeForgot}
         onDone={(user, code) => onAuthenticated(user, code)}
       />
     );
@@ -179,11 +271,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
           </div>
 
           <h2 className="font-display text-2xl font-black">
-            {mode === 'login' ? 'Welcome back' : 'Pick a username'}
+            {mode === 'login'
+              ? 'Welcome back'
+              : isSupabaseAuth
+              ? 'Create your account'
+              : 'Pick a username'}
           </h2>
           <p className="mt-1 text-sm text-[var(--muted)]">
             {mode === 'login'
               ? 'Sign in to open today’s schedule.'
+              : isSupabaseAuth
+              ? 'Create your Pace account to sync plans across devices.'
               : 'Just a username and strong password—no email needed.'}
           </p>
 
@@ -196,30 +294,76 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            <div>
-              <label
-                htmlFor="auth-username"
-                className="block text-xs font-extrabold uppercase tracking-[0.07em] text-[var(--muted)] mb-1.5"
+          {infoMsg && (
+            <div
+              role="status"
+              className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/95 px-4 py-3 text-sm font-bold text-emerald-900 space-y-2"
+            >
+              <p>{infoMsg}</p>
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="inline-flex min-h-[36px] items-center rounded-full bg-[var(--accent)] px-3.5 text-xs font-extrabold text-white cursor-pointer"
               >
-                Username
-              </label>
-              <div className="relative flex items-center">
-                <User className="pointer-events-none absolute left-3.5 h-4 w-4 text-[var(--muted)]" />
-                <input
-                  id="auth-username"
-                  type="text"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="e.g. Michael"
-                  className="w-full min-h-[48px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-4 text-base sm:text-[15px] focus:border-[var(--accent)] focus:outline-none"
-                />
-              </div>
+                Go to sign in
+              </button>
             </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            {(!isSupabaseAuth || mode === 'register') && (
+              <div>
+                <label
+                  htmlFor="auth-username"
+                  className="block text-xs font-extrabold uppercase tracking-[0.07em] text-[var(--muted)] mb-1.5"
+                >
+                  {isSupabaseAuth ? 'Display name' : 'Username'}
+                </label>
+                <div className="relative flex items-center">
+                  <User className="pointer-events-none absolute left-3.5 h-4 w-4 text-[var(--muted)]" />
+                  <input
+                    id="auth-username"
+                    type="text"
+                    autoComplete={isSupabaseAuth ? 'name' : 'username'}
+                    autoCapitalize={isSupabaseAuth ? 'words' : 'none'}
+                    autoCorrect="off"
+                    minLength={isSupabaseAuth ? 2 : undefined}
+                    maxLength={isSupabaseAuth ? 40 : undefined}
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="e.g. Michael"
+                    className="w-full min-h-[48px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-4 text-base sm:text-[15px] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
+            {isSupabaseAuth && (
+              <div>
+                <label
+                  htmlFor="auth-email"
+                  className="block text-xs font-extrabold uppercase tracking-[0.07em] text-[var(--muted)] mb-1.5"
+                >
+                  Email
+                </label>
+                <div className="relative flex items-center">
+                  <Mail className="pointer-events-none absolute left-3.5 h-4 w-4 text-[var(--muted)]" />
+                  <input
+                    id="auth-email"
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full min-h-[48px] rounded-2xl border border-white/85 bg-white/85 pl-10 pr-4 text-base sm:text-[15px] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
 
             <div>
               <label
@@ -299,7 +443,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ initialMode, onAuthentic
               <div className="text-center">
                 <button
                   type="button"
-                  onClick={() => setForgot(true)}
+                  onClick={openForgot}
                   className="inline-flex min-h-[44px] items-center justify-center text-xs font-extrabold text-[var(--muted)] hover:text-[var(--accent)] hover:underline cursor-pointer px-3"
                 >
                   Forgot password?

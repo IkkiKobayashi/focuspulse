@@ -1,21 +1,9 @@
 import { isStepCount, tool, ToolLoopAgent, type LanguageModel } from 'ai';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import {
-  addManualBlock,
-  addParkedThought,
-  deleteBlock,
-  formatClock,
-  getLatestPlan,
-  getStreakSummary,
-  listLater,
-  listParkedThoughts,
-  replaceUnfinishedBlocks,
-  savePlan,
-  shiftPlanToNow,
-  updateBlock,
-} from './db.js';
+import { formatClock } from './db.js';
 import { buildLocalEnergyPlan, repaceRemainingBlocks } from './planner.js';
+import { createSqliteStore, type PaceStore } from './store.js';
 import type {
   AgentAction,
   BlockKind,
@@ -24,13 +12,15 @@ import type {
   LaterTask,
   ParkedThought,
   StreakSummary,
+  UserId,
 } from './types.js';
 
 export const DEFAULT_GATEWAY_MODEL = 'anthropic/claude-sonnet-5.6';
 
 export interface PaceAgentInput {
-  db: DatabaseSync;
-  userId: number;
+  store?: PaceStore;
+  db?: DatabaseSync;
+  userId: UserId;
   message: string;
   history?: Array<{ role: 'user' | 'assistant'; content: string }>;
   startLabel?: string;
@@ -54,13 +44,14 @@ export function isAiGatewayConfigured(): boolean {
   );
 }
 
-function buildSnapshot(db: DatabaseSync, userId: number) {
-  return {
-    plan: getLatestPlan(db, userId),
-    streak: getStreakSummary(db, userId),
-    thoughts: listParkedThoughts(db, userId),
-    laterTasks: listLater(db, userId),
-  };
+async function buildSnapshot(store: PaceStore, userId: UserId) {
+  const [plan, streak, thoughts, laterTasks] = await Promise.all([
+    store.getLatestPlan(userId),
+    store.getStreakSummary(userId),
+    store.listParkedThoughts(userId),
+    store.listLater(userId),
+  ]);
+  return { plan, streak, thoughts, laterTasks };
 }
 
 function sanitizeHistory(
@@ -114,26 +105,27 @@ function detectEnergy(text: string): EnergyLevel | null {
   return null;
 }
 
-function runLocalAgentFallback(
-  db: DatabaseSync,
-  userId: number,
+async function runLocalAgentFallback(
+  store: PaceStore,
+  userId: UserId,
   rawMessage: string,
   startLabel: string,
   note?: string
-): PaceAgentResult {
+): Promise<PaceAgentResult> {
   const msg = rawMessage.trim();
   const lower = msg.toLowerCase();
   const actions: AgentAction[] = [];
   let reply = '';
 
-  const currentPlan = getLatestPlan(db, userId);
+  const currentPlan = await store.getLatestPlan(userId);
 
   // 1. Shift schedule to now
   if (/\b(?:shift|start now|running late|behind schedule|reschedule)\b/i.test(lower)) {
     if (!currentPlan) {
-      reply = 'You don’t have an active plan yet. Ask me to build a new plan and I’ll schedule it starting right now.';
+      reply =
+        'You don’t have an active plan yet. Ask me to build a new plan and I’ll schedule it starting right now.';
     } else {
-      shiftPlanToNow(db, userId, currentPlan.id, startLabel);
+      await store.shiftPlanToNow(userId, currentPlan.id, startLabel);
       actions.push({
         tool: 'shiftScheduleToNow',
         summary: `Shifted unfinished blocks to start at ${startLabel}`,
@@ -149,14 +141,16 @@ function runLocalAgentFallback(
   ) {
     const targetEnergy = detectEnergy(lower) ?? 'low';
     if (!currentPlan) {
-      reply = 'There’s no active plan to re-pace yet. Tell me your tasks and I’ll build one matched to your energy.';
+      reply =
+        'There’s no active plan to re-pace yet. Tell me your tasks and I’ll build one matched to your energy.';
     } else {
       const unfinished = currentPlan.blocks.filter((b) => !b.done);
       if (unfinished.length === 0) {
-        reply = 'Everything in your current plan is already done! Ask me to build a new flow whenever you’re ready.';
+        reply =
+          'Everything in your current plan is already done! Ask me to build a new flow whenever you’re ready.';
       } else {
         const repaced = repaceRemainingBlocks(unfinished, targetEnergy, startLabel);
-        replaceUnfinishedBlocks(db, userId, currentPlan.id, {
+        await store.replaceUnfinishedBlocks(userId, currentPlan.id, {
           energy: targetEnergy,
           strategyNote: repaced.strategyNote,
           blocks: repaced.blocks,
@@ -172,10 +166,13 @@ function runLocalAgentFallback(
   // 3. Park a thought
   else if (/\b(?:park|jot down|remind me|save thought|note to self)\b/i.test(lower)) {
     const cleaned = msg
-      .replace(/^(?:please\s+)?(?:park(?: a thought)?|jot down|remind me(?: to)?|save thought|note to self)[:\s-]*/i, '')
+      .replace(
+        /^(?:please\s+)?(?:park(?: a thought)?|jot down|remind me(?: to)?|save thought|note to self)[:\s-]*/i,
+        ''
+      )
       .trim();
     const thoughtText = cleaned.length >= 2 ? cleaned.slice(0, 200) : msg.slice(0, 200);
-    addParkedThought(db, userId, thoughtText);
+    await store.addParkedThought(userId, thoughtText);
     actions.push({
       tool: 'parkThought',
       summary: `Parked “${thoughtText}”`,
@@ -211,7 +208,7 @@ function runLocalAgentFallback(
         availableMinutes: Math.max(15, durationMinutes),
         startLabel,
       });
-      savePlan(db, userId, {
+      await store.savePlan(userId, {
         title: built.title,
         brainDump: title,
         energy: kind === 'break' ? 'low' : 'medium',
@@ -226,7 +223,7 @@ function runLocalAgentFallback(
       });
       reply = `Created a fresh plan starting at ${startLabel} with “${title}”.`;
     } else {
-      addManualBlock(db, userId, currentPlan.id, { title, durationMinutes, kind });
+      await store.addManualBlock(userId, currentPlan.id, { title, durationMinutes, kind });
       actions.push({
         tool: 'addBlock',
         summary: `Added ${durationMinutes}m ${kind === 'warmup' ? 'warm-up' : kind}: ${title}`,
@@ -235,15 +232,22 @@ function runLocalAgentFallback(
     }
   }
   // 5. Build a brand-new plan
-  else if (/\b(?:new plan|plan my|build a (?:plan|flow)|create a (?:plan|flow)|make a (?:plan|flow))\b/i.test(lower)) {
+  else if (
+    /\b(?:new plan|plan my|build a (?:plan|flow)|create a (?:plan|flow)|make a (?:plan|flow))\b/i.test(
+      lower
+    )
+  ) {
     const energy = detectEnergy(lower) ?? 'medium';
     const mins = Math.max(15, parseMinutesFromText(lower) ?? 90);
     const dump = msg
       .replace(/^.*?(?:new plan|plan my|build a (?:plan|flow)|create a (?:plan|flow)|make a (?:plan|flow))[:\s-]*/i, '')
       .trim();
-    const brainDump = dump.length >= 3 ? dump : 'Review top priorities, finish main sprint, take a short stretch break';
+    const brainDump =
+      dump.length >= 3
+        ? dump
+        : 'Review top priorities, finish main sprint, take a short stretch break';
     const built = buildLocalEnergyPlan({ brainDump, energy, availableMinutes: mins, startLabel });
-    savePlan(db, userId, {
+    await store.savePlan(userId, {
       title: built.title,
       brainDump,
       energy,
@@ -260,10 +264,11 @@ function runLocalAgentFallback(
   }
   // 6. Status / "what should I do next?"
   else {
-    const snap = buildSnapshot(db, userId);
+    const snap = await buildSnapshot(store, userId);
     const nextBlock = snap.plan?.blocks.find((b) => !b.done);
     if (!snap.plan) {
-      reply = 'You don’t have a plan yet. Tell me what you want to work on or click “New plan” to get started.';
+      reply =
+        'You don’t have a plan yet. Tell me what you want to work on or click “New plan” to get started.';
     } else if (!nextBlock) {
       reply = `You’ve completed all ${snap.plan.blocks.length} blocks in “${snap.plan.title}” (${snap.streak.todayMinutes}m focused today). Great work!`;
     } else {
@@ -277,16 +282,21 @@ function runLocalAgentFallback(
     mode: 'local',
     model: null,
     actions,
-    ...buildSnapshot(db, userId),
+    ...(await buildSnapshot(store, userId)),
   };
 }
 
 export async function runPaceAgent(input: PaceAgentInput): Promise<PaceAgentResult> {
+  const store = input.store ?? (input.db ? createSqliteStore(input.db) : null);
+  if (!store) {
+    throw new Error('PaceAgent requires a store or database instance.');
+  }
+
   const startLabel = input.startLabel ?? formatClock(new Date());
   const useGateway = Boolean(input.modelOverride) || isAiGatewayConfigured();
 
   if (!useGateway) {
-    return runLocalAgentFallback(input.db, input.userId, input.message, startLabel);
+    return runLocalAgentFallback(store, input.userId, input.message, startLabel);
   }
 
   const modelId = process.env.AI_GATEWAY_MODEL?.trim() || DEFAULT_GATEWAY_MODEL;
@@ -294,9 +304,10 @@ export async function runPaceAgent(input: PaceAgentInput): Promise<PaceAgentResu
 
   const tools = {
     getTodayOverview: tool({
-      description: 'Read the user’s active plan, blocks (with IDs and done status), streak, parked thoughts, and Later list.',
+      description:
+        'Read the user’s active plan, blocks (with IDs and done status), streak, parked thoughts, and Later list.',
       inputSchema: z.object({}),
-      execute: async () => buildSnapshot(input.db, input.userId),
+      execute: async () => buildSnapshot(store, input.userId),
     }),
 
     addBlock: tool({
@@ -307,9 +318,15 @@ export async function runPaceAgent(input: PaceAgentInput): Promise<PaceAgentResu
         kind: z.enum(['warmup', 'focus', 'break']),
       }),
       execute: async ({ title, durationMinutes, kind }) => {
-        const plan = getLatestPlan(input.db, input.userId);
-        if (!plan) return { ok: false, error: 'No active plan found. Create one first with generateNewPlan.' };
-        const added = addManualBlock(input.db, input.userId, plan.id, { title, durationMinutes, kind });
+        const plan = await store.getLatestPlan(input.userId);
+        if (!plan) {
+          return { ok: false, error: 'No active plan found. Create one first with generateNewPlan.' };
+        }
+        const added = await store.addManualBlock(input.userId, plan.id, {
+          title,
+          durationMinutes,
+          kind,
+        });
         if (!added) return { ok: false, error: 'Could not add block.' };
         actions.push({
           tool: 'addBlock',
@@ -320,7 +337,8 @@ export async function runPaceAgent(input: PaceAgentInput): Promise<PaceAgentResu
     }),
 
     updateBlock: tool({
-      description: 'Update an existing block’s title, duration, or done status using its real numeric blockId.',
+      description:
+        'Update an existing block’s title, duration, or done status using its real numeric blockId.',
       inputSchema: z.object({
         blockId: z.number().int().positive(),
         title: z.string().min(2).max(140).optional(),
@@ -328,7 +346,7 @@ export async function runPaceAgent(input: PaceAgentInput): Promise<PaceAgentResu
         done: z.boolean().optional(),
       }),
       execute: async ({ blockId, title, durationMinutes, done }) => {
-        const updated = updateBlock(input.db, input.userId, blockId, {
+        const updated = await store.updateBlock(input.userId, blockId, {
           title,
           durationMinutes,
           done,
@@ -336,7 +354,10 @@ export async function runPaceAgent(input: PaceAgentInput): Promise<PaceAgentResu
         if (!updated) return { ok: false, error: `Block ${blockId} not found.` };
         actions.push({
           tool: 'updateBlock',
-          summary: done === true ? `Marked “${updated.block.title}” done` : `Updated “${updated.block.title}”`,
+          summary:
+            done === true
+              ? `Marked “${updated.block.title}” done`
+              : `Updated “${updated.block.title}”`,
         });
         return { ok: true, block: updated.block };
       },
@@ -348,7 +369,7 @@ export async function runPaceAgent(input: PaceAgentInput): Promise<PaceAgentResu
         blockId: z.number().int().positive(),
       }),
       execute: async ({ blockId }) => {
-        const res = deleteBlock(input.db, input.userId, blockId);
+        const res = await store.deleteBlock(input.userId, blockId);
         if (!res.deleted) return { ok: false, error: `Block ${blockId} not found.` };
         actions.push({ tool: 'deleteBlock', summary: `Removed block #${blockId}` });
         return { ok: true };
@@ -359,9 +380,9 @@ export async function runPaceAgent(input: PaceAgentInput): Promise<PaceAgentResu
       description: `Shift all unfinished blocks in today’s active plan so they start right now (${startLabel}).`,
       inputSchema: z.object({}),
       execute: async () => {
-        const plan = getLatestPlan(input.db, input.userId);
+        const plan = await store.getLatestPlan(input.userId);
         if (!plan) return { ok: false, error: 'No active plan found.' };
-        const shifted = shiftPlanToNow(input.db, input.userId, plan.id, startLabel);
+        const shifted = await store.shiftPlanToNow(input.userId, plan.id, startLabel);
         actions.push({
           tool: 'shiftScheduleToNow',
           summary: `Shifted unfinished blocks to start at ${startLabel}`,
@@ -371,17 +392,18 @@ export async function runPaceAgent(input: PaceAgentInput): Promise<PaceAgentResu
     }),
 
     repaceRemaining: tool({
-      description: 'Re-pace only the unfinished blocks in today’s plan to match a new energy level without deleting completed work.',
+      description:
+        'Re-pace only the unfinished blocks in today’s plan to match a new energy level without deleting completed work.',
       inputSchema: z.object({
         energy: z.enum(['low', 'medium', 'high']),
       }),
       execute: async ({ energy }) => {
-        const plan = getLatestPlan(input.db, input.userId);
+        const plan = await store.getLatestPlan(input.userId);
         if (!plan) return { ok: false, error: 'No active plan found.' };
         const unfinished = plan.blocks.filter((b) => !b.done);
         if (unfinished.length === 0) return { ok: false, error: 'All blocks are already completed.' };
         const repaced = repaceRemainingBlocks(unfinished, energy, startLabel);
-        const updated = replaceUnfinishedBlocks(input.db, input.userId, plan.id, {
+        const updated = await store.replaceUnfinishedBlocks(input.userId, plan.id, {
           energy,
           strategyNote: repaced.strategyNote,
           blocks: repaced.blocks,
@@ -403,7 +425,7 @@ export async function runPaceAgent(input: PaceAgentInput): Promise<PaceAgentResu
       }),
       execute: async ({ brainDump, energy, availableMinutes }) => {
         const built = buildLocalEnergyPlan({ brainDump, energy, availableMinutes, startLabel });
-        const saved = savePlan(input.db, input.userId, {
+        const saved = await store.savePlan(input.userId, {
           title: built.title,
           brainDump,
           energy,
@@ -426,7 +448,7 @@ export async function runPaceAgent(input: PaceAgentInput): Promise<PaceAgentResu
         text: z.string().min(2).max(200),
       }),
       execute: async ({ text }) => {
-        const thought = addParkedThought(input.db, input.userId, text);
+        const thought = await store.addParkedThought(input.userId, text);
         actions.push({ tool: 'parkThought', summary: `Parked “${thought.text}”` });
         return { ok: true, thought };
       },
@@ -462,11 +484,11 @@ export async function runPaceAgent(input: PaceAgentInput): Promise<PaceAgentResu
       mode: 'gateway',
       model: input.modelOverride ? 'mock' : modelId,
       actions,
-      ...buildSnapshot(input.db, input.userId),
+      ...(await buildSnapshot(store, input.userId)),
     };
   } catch {
     return runLocalAgentFallback(
-      input.db,
+      store,
       input.userId,
       input.message,
       startLabel,

@@ -12,6 +12,8 @@ const THEMES: Array<{ id: ThemeId; label: string; swatch: string }> = [
 interface ProfilePopoverProps {
   open: boolean;
   username: string;
+  email?: string;
+  showRecoveryCode?: boolean;
   preferences: UserPreferences;
   anchorClassName?: string;
   mobileSheet?: boolean;
@@ -24,6 +26,8 @@ interface ProfilePopoverProps {
 export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
   open,
   username,
+  email,
+  showRecoveryCode = true,
   preferences,
   anchorClassName = '',
   mobileSheet = false,
@@ -68,7 +72,9 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
         </span>
         <div className="min-w-0">
           <p className="truncate font-extrabold text-sm text-[var(--ink)]">{username}</p>
-          <p className="text-xs text-[var(--muted)]">Appearance & preferences</p>
+          <p className="truncate text-xs text-[var(--muted)]">
+            {email ?? 'Appearance & preferences'}
+          </p>
         </div>
       </div>
 
@@ -159,19 +165,21 @@ export const ProfilePopover: React.FC<ProfilePopoverProps> = ({
       </div>
 
       <div className="space-y-1 border-t border-[var(--ink)]/10 pt-2">
-        <button
-          type="button"
-          onClick={() => {
-            if (mobileSheet) onClose();
-            onRotateRecoveryCode();
-          }}
-          className={`flex w-full items-center gap-2.5 rounded-xl px-3 text-sm font-bold text-[var(--ink)] hover:bg-black/5 cursor-pointer ${
-            mobileSheet ? 'min-h-[48px]' : 'min-h-[40px]'
-          }`}
-        >
-          <KeyRound className="h-4 w-4 text-[var(--accent)]" />
-          <span>New recovery code</span>
-        </button>
+        {showRecoveryCode && (
+          <button
+            type="button"
+            onClick={() => {
+              if (mobileSheet) onClose();
+              onRotateRecoveryCode();
+            }}
+            className={`flex w-full items-center gap-2.5 rounded-xl px-3 text-sm font-bold text-[var(--ink)] hover:bg-black/5 cursor-pointer ${
+              mobileSheet ? 'min-h-[48px]' : 'min-h-[40px]'
+            }`}
+          >
+            <KeyRound className="h-4 w-4 text-[var(--accent)]" />
+            <span>New recovery code</span>
+          </button>
+        )}
 
         <button
           type="button"

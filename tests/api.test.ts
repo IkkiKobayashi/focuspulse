@@ -1,7 +1,9 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../server/app.js';
-import { formatClock, localIsoDate } from '../server/db.js';
+import { createDatabase, createUser, formatClock, localIsoDate } from '../server/db.js';
+import { hashPassword } from '../server/auth.js';
+import { createSqliteStore } from '../server/store.js';
 
 describe('Pace API & Auth', () => {
   it('blocks unauthenticated access to plans', async () => {
@@ -220,6 +222,141 @@ describe('Pace API & Auth', () => {
       expect(relogin.status).toBe(200);
     } finally {
       db.close();
+    }
+  });
+});
+
+describe('Pace Supabase Auth & Protected Routes', () => {
+  it('enforces Bearer JWT auth, bootstraps profile once, and disables local password routes', async () => {
+    const testDb = createDatabase(':memory:');
+    const baseStore = createSqliteStore(testDb);
+    const localUser = createUser(testDb, 'MockSeed', hashPassword('Focus2026'));
+    const uuidToLocalId = new Map<string, number>();
+    let ensureCalls = 0;
+
+    const { app } = createApp({
+      supabaseAuth: {
+        verifyToken: async (token) => {
+          if (token !== 'valid-token') return null;
+          return {
+            userId: '11111111-1111-4111-8111-111111111111',
+            email: 'michael@example.com',
+            displayName: 'Michael',
+          };
+        },
+        createStore: () => ({
+          ...baseStore,
+          async ensureProfile(userId, defaultUsername) {
+            ensureCalls += 1;
+            const key = String(userId);
+            const mapped = uuidToLocalId.get(key) ?? Number(localUser.id);
+            uuidToLocalId.set(key, mapped);
+            const user = await baseStore.ensureProfile(mapped, defaultUsername);
+            return { ...user, id: mapped };
+          },
+          getUserPreferences: (userId) => baseStore.getUserPreferences(uuidToLocalId.get(String(userId)) ?? userId),
+          updateUserPreferences: (userId, patch) => baseStore.updateUserPreferences(uuidToLocalId.get(String(userId)) ?? userId, patch),
+          getLatestPlan: (userId) => baseStore.getLatestPlan(uuidToLocalId.get(String(userId)) ?? userId),
+          getPlanById: (planId, userId) => baseStore.getPlanById(planId, uuidToLocalId.get(String(userId)) ?? userId),
+          listRecentPlans: (userId, limit) => baseStore.listRecentPlans(uuidToLocalId.get(String(userId)) ?? userId, limit),
+          savePlan: (userId, input) => baseStore.savePlan(uuidToLocalId.get(String(userId)) ?? userId, input),
+          shiftPlanToNow: (userId, planId, startLabel) => baseStore.shiftPlanToNow(uuidToLocalId.get(String(userId)) ?? userId, planId, startLabel),
+          reorderPlanBlocks: (userId, planId, ids, startLabel) => baseStore.reorderPlanBlocks(uuidToLocalId.get(String(userId)) ?? userId, planId, ids, startLabel),
+          replaceUnfinishedBlocks: (userId, planId, input) => baseStore.replaceUnfinishedBlocks(uuidToLocalId.get(String(userId)) ?? userId, planId, input),
+          updatePlanMeta: (userId, planId, patch) => baseStore.updatePlanMeta(uuidToLocalId.get(String(userId)) ?? userId, planId, patch),
+          duplicatePlan: (userId, planId, opts) => baseStore.duplicatePlan(uuidToLocalId.get(String(userId)) ?? userId, planId, opts),
+          deletePlan: (userId, planId) => baseStore.deletePlan(uuidToLocalId.get(String(userId)) ?? userId, planId),
+          updateBlock: (userId, blockId, patch) => baseStore.updateBlock(uuidToLocalId.get(String(userId)) ?? userId, blockId, patch),
+          addManualBlock: (userId, planId, input) => baseStore.addManualBlock(uuidToLocalId.get(String(userId)) ?? userId, planId, input),
+          deleteBlock: (userId, blockId) => baseStore.deleteBlock(uuidToLocalId.get(String(userId)) ?? userId, blockId),
+          listParkedThoughts: (userId) => baseStore.listParkedThoughts(uuidToLocalId.get(String(userId)) ?? userId),
+          addParkedThought: (userId, text) => baseStore.addParkedThought(uuidToLocalId.get(String(userId)) ?? userId, text),
+          deleteParkedThought: (userId, thoughtId) => baseStore.deleteParkedThought(uuidToLocalId.get(String(userId)) ?? userId, thoughtId),
+          listLater: (userId) => baseStore.listLater(uuidToLocalId.get(String(userId)) ?? userId),
+          deleteLater: (userId, id) => baseStore.deleteLater(uuidToLocalId.get(String(userId)) ?? userId, id),
+          carryOverPlan: (userId, planId, keepIds, startLabel) => baseStore.carryOverPlan(uuidToLocalId.get(String(userId)) ?? userId, planId, keepIds, startLabel),
+          getStreakSummary: (userId) => baseStore.getStreakSummary(uuidToLocalId.get(String(userId)) ?? userId),
+        }),
+      },
+    });
+
+    try {
+      const health = await request(app).get('/api/health');
+      expect(health.status).toBe(200);
+      expect(health.body.authProvider).toBe('supabase');
+      expect(health.body.storage).toBe('supabase');
+
+      // Missing Bearer token -> 401
+      expect((await request(app).get('/api/auth/me')).status).toBe(401);
+      expect((await request(app).get('/api/plans/today')).status).toBe(401);
+      expect(
+        (await request(app).post('/api/plans/generate').send({ brainDump: 'Test task' })).status
+      ).toBe(401);
+      expect(
+        (await request(app).post('/api/agent/chat').send({ message: 'What next?' })).status
+      ).toBe(401);
+
+      // Invalid Bearer token -> 401
+      expect(
+        (await request(app).get('/api/plans/today').set('Authorization', 'Bearer bad-token')).status
+      ).toBe(401);
+
+      // Valid Bearer token works across protected endpoints without duplicating starter plans
+      const me1 = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', 'Bearer valid-token');
+      expect(me1.status).toBe(200);
+      expect(me1.body.user.email).toBe('michael@example.com');
+      expect(me1.body.authProvider).toBe('supabase');
+
+      const me2 = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', 'Bearer valid-token');
+      expect(me2.status).toBe(200);
+      expect(ensureCalls).toBe(2);
+
+      const plansBefore = await request(app)
+        .get('/api/plans')
+        .set('Authorization', 'Bearer valid-token');
+      expect(plansBefore.status).toBe(200);
+      expect(plansBefore.body.plans).toHaveLength(1);
+
+      const today = await request(app)
+        .get('/api/plans/today')
+        .set('Authorization', 'Bearer valid-token');
+      expect(today.status).toBe(200);
+      expect(today.body.plan.blocks.length).toBeGreaterThanOrEqual(3);
+
+      const gen = await request(app)
+        .post('/api/plans/generate')
+        .set('Authorization', 'Bearer valid-token')
+        .send({ brainDump: 'Study Postgres RLS and test auth', energy: 'medium', availableMinutes: 60 });
+      expect(gen.status).toBe(201);
+
+      const blockId = gen.body.plan.blocks[0].id as number;
+      const patch = await request(app)
+        .patch(`/api/blocks/${blockId}`)
+        .set('Authorization', 'Bearer valid-token')
+        .send({ done: true });
+      expect(patch.status).toBe(200);
+      expect(patch.body.block.done).toBe(true);
+
+      const chat = await request(app)
+        .post('/api/agent/chat')
+        .set('Authorization', 'Bearer valid-token')
+        .send({ message: 'What should I do next?' });
+      expect(chat.status).toBe(200);
+      expect(chat.body.reply).toMatch(/Next up is/i);
+
+      // Local password routes disabled under Supabase Auth
+      expect(
+        (await request(app).post('/api/auth/login').send({ username: 'a', password: 'b' })).status
+      ).toBe(400);
+      expect(
+        (await request(app).post('/api/auth/register').send({ username: 'a', password: 'b' })).status
+      ).toBe(400);
+    } finally {
+      testDb.close();
     }
   });
 });
