@@ -346,6 +346,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 onClick={() => void handleGoogleSignIn()}
                 disabled={submitting || oauthPending}
                 aria-busy={oauthPending}
+                style={{ minHeight: '48px' }}
                 className="pill-btn pill-btn-glass min-h-[48px] w-full"
               >
                 <svg
